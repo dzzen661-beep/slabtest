@@ -1,0 +1,590 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>Inspection surface carte</title>
+<style>
+:root{
+  --bg:#f3f1ec; --fg:#1d1b18; --muted:#6b665e; --panel:#ffffff; --line:#dcd7cd; --accent:#a87a12; --sel:#1d1b18;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141311; --fg:#f0ece3; --muted:#9a948a; --panel:#1e1c19; --line:#3a3731; --accent:#e0b44a; --sel:#f0ece3;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141311; --fg:#f0ece3; --muted:#9a948a; --panel:#1e1c19; --line:#3a3731; --accent:#e0b44a; --sel:#f0ece3;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{
+  margin:0; background:var(--bg); color:var(--fg);
+  font:14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  padding-block:20px 32px;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+}
+h1{font-size:20px; margin:0 0 4px; letter-spacing:-.01em}
+.sub{color:var(--muted); margin:0 0 16px; max-width:60ch}
+.panel{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; min-width:0}
+.label{font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:0 0 8px}
+.row{display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+button, select, input[type="text"], .file{
+  font:inherit; color:var(--fg); background:transparent; border:1px solid var(--line);
+  border-radius:8px; padding:8px 12px; min-height:40px;
+}
+button{cursor:pointer}
+button:hover, .file:hover{border-color:var(--accent)}
+button[aria-pressed="true"]{background:var(--accent); border-color:var(--accent); color:#fff}
+button:disabled{opacity:.45; cursor:default}
+button:focus-visible, select:focus-visible, input:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+button.small{min-height:32px; padding:4px 10px; font-size:13px}
+.file{display:inline-flex; align-items:center; cursor:pointer}
+.file input{display:none}
+.chip{display:inline-flex; align-items:center; gap:6px}
+.dot{width:10px; height:10px; border-radius:50%; border:1px solid rgba(0,0,0,.35); flex:none}
+.stage{
+  position:relative; background:#000; border-radius:10px; overflow:auto;
+  min-height:240px; max-height:70vh; display:flex; align-items:flex-start; justify-content:center;
+}
+canvas{display:block; width:100%; height:auto; touch-action:none; cursor:crosshair}
+.empty{color:#c8c2b6; text-align:center; padding:48px 16px; max-width:36ch; margin:auto}
+.slider{display:grid; grid-template-columns:110px 1fr 44px; align-items:center; gap:10px; margin-bottom:8px}
+.slider span.v{font-variant-numeric:tabular-nums; color:var(--muted); text-align:right}
+input[type="range"]{width:100%; accent-color:var(--accent)}
+ul{list-style:none; margin:0; padding:0}
+li{display:flex; align-items:center; gap:10px; padding:8px 6px; border-top:1px solid var(--line); border-radius:6px}
+li:first-child{border-top:0}
+li.on{background:color-mix(in srgb, var(--accent) 16%, transparent)}
+li .name{flex:1; min-width:0}
+li .note{color:var(--muted); font-size:13px; overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+.count{font-variant-numeric:tabular-nums}
+.editor{display:grid; gap:10px}
+.editor input[type="text"], .editor select{width:100%}
+textarea{
+  width:100%; min-height:130px; font:13px/1.45 ui-monospace, Menlo, monospace; color:var(--fg);
+  background:transparent; border:1px solid var(--line); border-radius:8px; padding:10px; resize:vertical;
+}
+.msg{font-size:13px; color:var(--muted)}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<h1>Inspection surface carte</h1>
+<p class="sub">Prends la carte en photo ou ouvre une image, règle-la, puis encadre et annote les défauts de surface.</p>
+
+<section class="panel">
+  <p class="label">1 · Photo</p>
+  <div class="row">
+    <label class="file">Prendre une photo<input id="cam" type="file" accept="image/*" capture="environment"></label>
+    <label class="file">Galerie<input id="gal" type="file" accept="image/*"></label>
+    <button type="button" id="undo" class="small" title="Annuler la dernière action">Annuler</button>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="stage" id="stage">
+    <div class="empty" id="empty">Aucune photo pour l'instant. Prends la carte en photo ou choisis une image dans la galerie.</div>
+    <canvas id="cv" hidden></canvas>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button type="button" id="rotL" class="small" disabled>↺ Gauche</button>
+    <button type="button" id="rotR" class="small" disabled>↻ Droite</button>
+    <button type="button" id="zoomOut" class="small" disabled>−</button>
+    <span class="count muted" id="zoomLbl">100 %</span>
+    <button type="button" id="zoomIn" class="small" disabled>+</button>
+    <button type="button" id="zoomReset" class="small" disabled>1:1</button>
+    <button type="button" id="grid" class="small" aria-pressed="false" disabled>Grille</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button type="button" data-mode="dessiner" aria-pressed="true" class="small">Dessiner</button>
+    <button type="button" data-mode="deplacer" aria-pressed="false" class="small">Déplacer / zoomer</button>
+    <button type="button" id="cmp" class="small" disabled>Maintenir : original</button>
+  </div>
+</section>
+
+<section class="panel">
+  <p class="label">2 · Filtre</p>
+  <div class="row" id="filters">
+    <button type="button" data-f="orig" aria-pressed="true" class="small" disabled>Original</button>
+    <button type="button" data-f="relief" aria-pressed="false" class="small" disabled>Relief</button>
+    <button type="button" data-f="contrast" aria-pressed="false" class="small" disabled>Contraste fort</button>
+    <button type="button" data-f="invert" aria-pressed="false" class="small" disabled>Inversion</button>
+    <button type="button" data-f="nb" aria-pressed="false" class="small" disabled>N&amp;B</button>
+    <button type="button" data-f="seuil" aria-pressed="false" class="small" disabled>Seuil</button>
+    <button type="button" data-f="bords" aria-pressed="false" class="small" disabled>Bords</button>
+  </div>
+</section>
+
+<section class="panel">
+  <p class="label">3 · Réglages</p>
+  <div class="slider"><span>Luminosité</span><input id="bright" type="range" min="-80" max="80" step="1" value="0"><span class="v" id="brightV">0</span></div>
+  <div class="slider"><span>Contraste</span><input id="contrast" type="range" min="0.5" max="2.5" step="0.05" value="1"><span class="v" id="contrastV">1.00</span></div>
+  <div class="slider"><span>Force du relief</span><input id="relief" type="range" min="0" max="3" step="0.1" value="1"><span class="v" id="reliefV">1.0</span></div>
+  <div class="row" style="margin-top:4px"><button type="button" id="resetAdj" class="small">Réinitialiser les réglages</button></div>
+</section>
+
+<section class="panel">
+  <p class="label">4 · Défaut</p>
+  <div class="row" id="cats" style="margin-bottom:10px"></div>
+  <p class="msg" style="margin:0 0 10px">Glisse sur la photo pour encadrer un défaut. Touche un cadre existant pour le modifier.</p>
+  <div class="editor" id="editor">
+    <p class="muted" id="noSel" style="margin:0">Aucun défaut sélectionné.</p>
+    <div id="selBox" hidden style="display:grid; gap:10px">
+      <select id="selCat" aria-label="Catégorie du défaut sélectionné"></select>
+      <input id="selNote" type="text" maxlength="120" placeholder="Note (facultatif), ex. coin haut droit" aria-label="Note du défaut">
+      <div class="row"><button type="button" id="selDel" class="small">Supprimer ce défaut</button><button type="button" id="selOff" class="small">Désélectionner</button></div>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="row" style="justify-content:space-between; margin-bottom:6px">
+    <p class="label" style="margin:0">Défauts <span class="count" id="count">(0)</span></p>
+    <button type="button" id="clear" class="small">Tout effacer</button>
+  </div>
+  <ul id="list"></ul>
+</section>
+
+<section class="panel">
+  <p class="label">5 · Rapport</p>
+  <textarea id="rep" readonly aria-label="Rapport d'inspection"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button type="button" id="copy">Copier le rapport</button>
+    <span class="msg" id="copyMsg"></span>
+  </div>
+</section>
+
+<script>
+(function () {
+  const CATS = [
+    { id: "tache",  label: "Tache / saleté", color: "#e0a100" },
+    { id: "pliure", label: "Pliure",         color: "#1ec8e0" },
+    { id: "blanc",  label: "Points blancs",  color: "#ffffff" },
+    { id: "rayure", label: "Rayure",         color: "#ff3b30" },
+    { id: "autre",  label: "Autre",          color: "#b0b0b0" }
+  ];
+  const $ = (id) => document.getElementById(id);
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  const src = document.createElement("canvas"), sctx = src.getContext("2d");
+  const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  const catOf = (id) => CATS.find((c) => c.id === id) || CATS[0];
+
+  const S = {
+    loaded: false, mode: "dessiner", filter: "orig", cat: "rayure", zoom: 1,
+    grid: false, cmp: false, bright: 0, contrast: 1, relief: 1,
+    defects: [], sel: -1, drag: null, hist: []
+  };
+
+  // ---------- Photo loading ----------
+  function loadFile(file) {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 1600 / im.naturalWidth);
+      src.width = Math.round(im.naturalWidth * k);
+      src.height = Math.round(im.naturalHeight * k);
+      sctx.drawImage(im, 0, 0, src.width, src.height);
+      URL.revokeObjectURL(url);
+      S.loaded = true; S.defects = []; S.hist = []; S.sel = -1;
+      setCanvas();
+    };
+    im.src = url;
+  }
+  ["cam", "gal"].forEach((id) => $(id).addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    loadFile(f);
+  }));
+
+  function setCanvas() {
+    cv.width = src.width; cv.height = src.height;
+    cv.hidden = false; $("empty").hidden = true;
+    render(); renderAll();
+  }
+
+  // ---------- Rotation (defects follow the photo) ----------
+  function rotate(dir) {
+    if (!S.loaded) return;
+    pushHist();
+    const W = src.width, H = src.height;
+    const t = document.createElement("canvas");
+    t.width = H; t.height = W;
+    const tc = t.getContext("2d");
+    if (dir > 0) { tc.translate(H, 0); tc.rotate(Math.PI / 2); }
+    else { tc.translate(0, W); tc.rotate(-Math.PI / 2); }
+    tc.drawImage(src, 0, 0);
+    src.width = H; src.height = W;
+    sctx.drawImage(t, 0, 0);
+    S.defects.forEach((d) => {
+      const ox = d.x, oy = d.y, ow = d.w, oh = d.h;
+      if (dir > 0) { d.x = 1 - (oy + oh); d.y = ox; }
+      else { d.x = oy; d.y = 1 - (ox + ow); }
+      d.w = oh; d.h = ow;
+    });
+    setCanvas();
+  }
+
+  // ---------- Filters ----------
+  const adj = (v) => clamp((v - 128) * S.contrast + 128 + S.bright);
+
+  function applyFilter(input, w, h) {
+    const s = input.data, out = new ImageData(w, h), d = out.data, n = w * h;
+    if (S.filter === "orig") {
+      for (let j = 0; j < n * 4; j += 4) {
+        d[j] = adj(s[j]); d[j + 1] = adj(s[j + 1]); d[j + 2] = adj(s[j + 2]); d[j + 3] = 255;
+      }
+      return out;
+    }
+    const g = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      g[i] = adj(0.299 * s[i * 4] + 0.587 * s[i * 4 + 1] + 0.114 * s[i * 4 + 2]);
+    }
+    for (let i = 0; i < n; i++) {
+      const x = i % w, y = (i - x) / w;
+      const inside = x > 0 && y > 0 && x < w - 1 && y < h - 1;
+      const G = (dx, dy) => g[i + dy * w + dx];
+      let v = g[i];
+      if (S.filter === "contrast") v = clamp((g[i] - 128) * 2.2 + 128);
+      else if (S.filter === "invert") v = 255 - g[i];
+      else if (S.filter === "seuil") v = g[i] >= 128 ? 255 : 0;
+      else if (S.filter === "relief" && inside) {
+        // Emboss: flat areas stay grey, every surface irregularity shows as light and shadow
+        const e = -2 * G(-1, -1) - G(0, -1) - G(-1, 0) + G(1, 0) + G(0, 1) + 2 * G(1, 1);
+        v = clamp(128 + e * S.relief);
+      } else if (S.filter === "relief") v = 128;
+      else if (S.filter === "bords" && inside) {
+        const gx = -G(-1, -1) + G(1, -1) - 2 * G(-1, 0) + 2 * G(1, 0) - G(-1, 1) + G(1, 1);
+        const gy = -G(-1, -1) - 2 * G(0, -1) - G(1, -1) + G(-1, 1) + 2 * G(0, 1) + G(1, 1);
+        v = clamp(255 - Math.sqrt(gx * gx + gy * gy) * 1.2);
+      } else if (S.filter === "bords") v = 255;
+      const j = i * 4;
+      d[j] = d[j + 1] = d[j + 2] = clamp(v); d[j + 3] = 255;
+    }
+    return out;
+  }
+
+  // ---------- Drawing ----------
+  function render() {
+    if (!S.loaded) return;
+    const w = cv.width, h = cv.height;
+    const raw = sctx.getImageData(0, 0, w, h);
+    ctx.putImageData(S.cmp ? raw : applyFilter(raw, w, h), 0, 0);
+    if (S.grid && !S.cmp) drawGrid(w, h);
+    if (!S.cmp) drawOverlay(w, h);
+  }
+
+  function drawGrid(w, h) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,.5)";
+    ctx.lineWidth = Math.max(1, w / 800);
+    for (let k = 1; k < 3; k++) {
+      ctx.beginPath(); ctx.moveTo(w * k / 3, 0); ctx.lineTo(w * k / 3, h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, h * k / 3); ctx.lineTo(w, h * k / 3); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawOverlay(w, h) {
+    const lw = Math.max(2, w / 300), fs = Math.max(12, w / 60);
+    ctx.font = "600 " + fs + "px Inter, system-ui, sans-serif";
+    ctx.textBaseline = "top";
+    S.defects.forEach((d, i) => {
+      const c = catOf(d.cat);
+      const x = d.x * w, y = d.y * h, bw = d.w * w, bh = d.h * h;
+      const on = i === S.sel;
+      ctx.lineWidth = on ? lw * 1.8 : lw;
+      ctx.strokeStyle = c.color;
+      ctx.setLineDash(on ? [lw * 3, lw * 2] : []);
+      ctx.strokeRect(x, y, bw, bh);
+      ctx.setLineDash([]);
+      const tag = (i + 1) + " " + c.label;
+      const ty = Math.max(0, y - fs - 6);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(x, ty, ctx.measureText(tag).width + 10, fs + 6);
+      ctx.fillStyle = c.id === "blanc" ? "#000" : "#fff";
+      ctx.fillText(tag, x + 5, ty + 3);
+    });
+    if (S.drag) {
+      const d = S.drag;
+      ctx.lineWidth = lw;
+      ctx.strokeStyle = catOf(S.cat).color;
+      ctx.setLineDash([lw * 2, lw * 2]);
+      ctx.strokeRect(d.x * w, d.y * h, d.w * w, d.h * h);
+      ctx.setLineDash([]);
+    }
+  }
+
+  // ---------- Pointer: draw, select, pan ----------
+  function pos(e) {
+    const r = cv.getBoundingClientRect();
+    return {
+      x: clamp01((e.clientX - r.left) / r.width),
+      y: clamp01((e.clientY - r.top) / r.height)
+    };
+  }
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function hit(p) {
+    for (let i = S.defects.length - 1; i >= 0; i--) {
+      const d = S.defects[i];
+      if (p.x >= d.x && p.x <= d.x + d.w && p.y >= d.y && p.y <= d.y + d.h) return i;
+    }
+    return -1;
+  }
+  cv.addEventListener("pointerdown", (e) => {
+    if (!S.loaded || S.mode !== "dessiner") return;
+    const p = pos(e);
+    const i = hit(p);
+    if (i >= 0) { S.sel = i; render(); renderAll(); return; }
+    S.drag = { x0: p.x, y0: p.y, x: p.x, y: p.y, w: 0, h: 0 };
+    cv.setPointerCapture(e.pointerId);
+    render();
+  });
+  cv.addEventListener("pointermove", (e) => {
+    if (!S.drag) return;
+    const p = pos(e), d = S.drag;
+    d.x = Math.min(d.x0, p.x); d.y = Math.min(d.y0, p.y);
+    d.w = Math.abs(p.x - d.x0); d.h = Math.abs(p.y - d.y0);
+    render();
+  });
+  function endDrag() {
+    const d = S.drag;
+    S.drag = null;
+    if (!d) return;
+    if (d.w > 0.01 && d.h > 0.01) {
+      pushHist();
+      S.defects.push({ cat: S.cat, x: d.x, y: d.y, w: d.w, h: d.h, note: "" });
+      S.sel = S.defects.length - 1;
+    }
+    render(); renderAll();
+  }
+  cv.addEventListener("pointerup", endDrag);
+  cv.addEventListener("pointercancel", () => { S.drag = null; render(); });
+
+  // Hold to see the untouched photo
+  const cmp = $("cmp");
+  const cmpOn = (e) => { if (!S.loaded) return; S.cmp = true; render(); };
+  const cmpOff = () => { if (!S.cmp) return; S.cmp = false; render(); };
+  cmp.addEventListener("pointerdown", cmpOn);
+  ["pointerup", "pointerleave", "pointercancel"].forEach((t) => cmp.addEventListener(t, cmpOff));
+
+  // ---------- Toolbar ----------
+  document.querySelectorAll("[data-mode]").forEach((b) => b.addEventListener("click", () => {
+    S.mode = b.dataset.mode;
+    document.querySelectorAll("[data-mode]").forEach((x) =>
+      x.setAttribute("aria-pressed", x.dataset.mode === S.mode ? "true" : "false"));
+    cv.style.touchAction = S.mode === "dessiner" ? "none" : "pan-x pan-y";
+    cv.style.cursor = S.mode === "dessiner" ? "crosshair" : "default";
+  }));
+
+  $("rotL").addEventListener("click", () => rotate(-1));
+  $("rotR").addEventListener("click", () => rotate(1));
+  function setZoom(z) {
+    S.zoom = Math.min(4, Math.max(1, z));
+    cv.style.width = (S.zoom * 100) + "%";
+    $("zoomLbl").textContent = Math.round(S.zoom * 100) + " %";
+  }
+  $("zoomIn").addEventListener("click", () => setZoom(S.zoom * 1.5));
+  $("zoomOut").addEventListener("click", () => setZoom(S.zoom / 1.5));
+  $("zoomReset").addEventListener("click", () => setZoom(1));
+  $("grid").addEventListener("click", () => {
+    S.grid = !S.grid;
+    $("grid").setAttribute("aria-pressed", S.grid ? "true" : "false");
+    render();
+  });
+
+  document.querySelectorAll("[data-f]").forEach((b) => b.addEventListener("click", () => {
+    S.filter = b.dataset.f;
+    document.querySelectorAll("[data-f]").forEach((x) =>
+      x.setAttribute("aria-pressed", x.dataset.f === S.filter ? "true" : "false"));
+    render();
+  }));
+
+  // Adjustment sliders
+  function bindSlider(id, key, fmt, vid) {
+    $(id).addEventListener("input", (e) => {
+      S[key] = parseFloat(e.target.value);
+      $(vid).textContent = fmt(S[key]);
+      render();
+    });
+  }
+  bindSlider("bright", "bright", (v) => String(Math.round(v)), "brightV");
+  bindSlider("contrast", "contrast", (v) => v.toFixed(2), "contrastV");
+  bindSlider("relief", "relief", (v) => v.toFixed(1), "reliefV");
+  $("resetAdj").addEventListener("click", () => {
+    S.bright = 0; S.contrast = 1; S.relief = 1;
+    $("bright").value = 0; $("brightV").textContent = "0";
+    $("contrast").value = 1; $("contrastV").textContent = "1.00";
+    $("relief").value = 1; $("reliefV").textContent = "1.0";
+    render();
+  });
+
+  // ---------- History ----------
+  function pushHist() {
+    S.hist.push(JSON.stringify(S.defects));
+    if (S.hist.length > 60) S.hist.shift();
+  }
+  function undo() {
+    if (!S.hist.length) return;
+    S.defects = JSON.parse(S.hist.pop());
+    S.sel = Math.min(S.sel, S.defects.length - 1);
+    render(); renderAll();
+  }
+  $("undo").addEventListener("click", undo);
+
+  // ---------- Categories, editor, list ----------
+  CATS.forEach((c) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.cat = c.id;
+    b.className = "small";
+    b.setAttribute("aria-pressed", c.id === S.cat ? "true" : "false");
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = c.color;
+    chip.append(dot, document.createTextNode(c.label));
+    b.append(chip);
+    b.addEventListener("click", () => {
+      S.cat = c.id;
+      document.querySelectorAll("#cats button").forEach((x) =>
+        x.setAttribute("aria-pressed", x.dataset.cat === S.cat ? "true" : "false"));
+    });
+    $("cats").append(b);
+  });
+  CATS.forEach((c) => {
+    const o = document.createElement("option");
+    o.value = c.id; o.textContent = c.label;
+    $("selCat").append(o);
+  });
+
+  $("selCat").addEventListener("change", (e) => {
+    if (S.sel < 0) return;
+    pushHist();
+    S.defects[S.sel].cat = e.target.value;
+    render(); renderAll();
+  });
+  $("selNote").addEventListener("input", (e) => {
+    if (S.sel < 0) return;
+    S.defects[S.sel].note = e.target.value;
+    renderAll();
+  });
+  $("selDel").addEventListener("click", () => {
+    if (S.sel < 0) return;
+    pushHist();
+    S.defects.splice(S.sel, 1);
+    S.sel = -1;
+    render(); renderAll();
+  });
+  $("selOff").addEventListener("click", () => { S.sel = -1; render(); renderAll(); });
+  $("clear").addEventListener("click", () => {
+    if (!S.defects.length) return;
+    pushHist();
+    S.defects = []; S.sel = -1;
+    render(); renderAll();
+  });
+
+  function renderList() {
+    const list = $("list");
+    list.textContent = "";
+    if (!S.defects.length) {
+      const li = document.createElement("li");
+      const s = document.createElement("span");
+      s.className = "muted";
+      s.textContent = S.loaded ? "Aucun défaut encadré." : "Prends une photo pour commencer.";
+      li.append(s);
+      list.append(li);
+      return;
+    }
+    S.defects.forEach((d, i) => {
+      const c = catOf(d.cat);
+      const li = document.createElement("li");
+      if (i === S.sel) li.className = "on";
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = c.color;
+      const box = document.createElement("span");
+      box.className = "name";
+      const t = document.createElement("div");
+      t.textContent = (i + 1) + " · " + c.label;
+      box.append(t);
+      if (d.note) {
+        const n = document.createElement("div");
+        n.className = "note";
+        n.textContent = d.note;
+        box.append(n);
+      }
+      const sel = document.createElement("button");
+      sel.type = "button";
+      sel.className = "small";
+      sel.textContent = i === S.sel ? "Sélectionné" : "Modifier";
+      sel.addEventListener("click", () => { S.sel = i; render(); renderAll(); });
+      li.append(dot, box, sel);
+      list.append(li);
+    });
+  }
+
+  function renderEditor() {
+    const has = S.sel >= 0 && S.sel < S.defects.length;
+    $("noSel").hidden = has;
+    $("selBox").hidden = !has;
+    if (!has) return;
+    const d = S.defects[S.sel];
+    $("selCat").value = d.cat;
+    if (document.activeElement !== $("selNote")) $("selNote").value = d.note || "";
+  }
+
+  function reportText() {
+    const date = new Date().toLocaleDateString("fr-FR");
+    const lines = ["Inspection surface carte — " + date, "Défauts encadrés : " + S.defects.length];
+    const counts = CATS.map((c) => {
+      const n = S.defects.filter((d) => d.cat === c.id).length;
+      return n ? "  " + c.label + " : " + n : null;
+    }).filter(Boolean);
+    if (counts.length) { lines.push("Par catégorie :"); lines.push(...counts); }
+    if (S.defects.length) lines.push("", "Détail :");
+    S.defects.forEach((d, i) => {
+      lines.push(
+        (i + 1) + ". " + catOf(d.cat).label +
+        (d.note ? " — " + d.note : "") +
+        " (position " + Math.round(d.x * 100) + " % × " + Math.round(d.y * 100) + " %, taille " +
+        Math.round(d.w * 100) + " % × " + Math.round(d.h * 100) + " %)"
+      );
+    });
+    return lines.join("\n");
+  }
+
+  function renderReport() {
+    $("rep").value = reportText();
+  }
+
+  $("copy").addEventListener("click", () => {
+    const ta = $("rep");
+    const msg = $("copyMsg");
+    const ok = () => { msg.textContent = "Copié."; };
+    const fail = () => { ta.select(); msg.textContent = "Copie refusée ici : le texte est sélectionné, copie-le à la main."; };
+    try {
+      navigator.clipboard.writeText(ta.value).then(ok, fail);
+    } catch (err) {
+      fail();
+    }
+  });
+
+  function renderAll() {
+    $("count").textContent = "(" + S.defects.length + ")";
+    renderList();
+    renderEditor();
+    renderReport();
+    const on = S.loaded;
+    ["rotL", "rotR", "zoomIn", "zoomOut", "zoomReset", "grid", "cmp"].forEach((id) => { $(id).disabled = !on; });
+    document.querySelectorAll("[data-f]").forEach((b) => { b.disabled = !on; });
+    $("undo").disabled = !S.hist.length;
+  }
+
+  renderAll();
+})();
+</script>
+
+</body></html>
