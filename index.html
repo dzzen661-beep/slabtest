@@ -1,0 +1,1663 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PokeScan — micro-inspection TCG</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace']
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        .inspection-stage {
+            background-color: #090b0f;
+            background-image: radial-gradient(circle at 1px 1px, rgba(148, 163, 184, 0.11) 1px, transparent 0);
+            background-size: 18px 18px;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.22);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(148, 163, 184, 0.38);
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-400/25 selection:text-amber-200">
+
+    <!-- Barre supérieure -->
+    <header class="h-14 border-b border-zinc-800/90 bg-zinc-950/95 backdrop-blur px-3 lg:px-5 flex items-center justify-between gap-2 sticky top-0 z-30">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <path d="m21 21-4.35-4.35"></path>
+                </svg>
+            </div>
+            <div class="flex items-baseline gap-2 truncate">
+                <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">PokeScan</h1>
+                <span class="text-[11px] font-mono text-zinc-400 truncate">micro-inspection TCG</span>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar">
+            <button id="btnAutoAi" type="button" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs font-medium transition shrink-0">
+                Auto IA
+            </button>
+            <button id="btnDetailZone" type="button" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs font-medium transition shrink-0">
+                Zone détaillée
+            </button>
+            <button id="btnOpenHelpModal" type="button" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs font-medium transition shrink-0">
+                Aide
+            </button>
+
+            <label for="fileInput" class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold text-xs transition shrink-0">
+                <span>Importer</span>
+                <input id="fileInput" type="file" accept="image/*" class="hidden">
+            </label>
+
+            <button id="btnOpenPhoneModal" type="button" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs font-medium transition shrink-0">
+                Smartphone
+            </button>
+            <button id="btnDemoCard" type="button" class="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs font-medium transition shrink-0">
+                Test
+            </button>
+        </div>
+    </header>
+
+    <!-- Bandeau d'état -->
+    <div id="statusBanner" class="hidden bg-zinc-900 border-b border-zinc-800 px-4 py-2 text-xs text-zinc-300 flex items-center justify-between gap-2">
+        <span id="statusBannerText"></span>
+        <button id="btnCloseStatus" type="button" class="text-zinc-400 hover:text-white font-mono text-[11px] px-2 py-0.5 rounded bg-zinc-800">
+            Fermer
+        </button>
+    </div>
+
+    <!-- Layout principal à 3 colonnes -->
+    <main class="flex-1 grid grid-cols-1 lg:grid-cols-12 min-h-0">
+
+        <!-- Colonne gauche : TAG & Spectres + Paramètres optiques -->
+        <aside class="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-zinc-800/90 bg-zinc-950/70 p-3.5 flex flex-col gap-3.5 overflow-y-auto">
+
+            <!-- Bloc TAG & Spectres -->
+            <div class="rounded-xl bg-zinc-900/85 border border-zinc-800 p-3.5 space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">TAG &amp; Spectres</h2>
+                    <span id="tagScorePill" class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                        DIG 965/1000
+                    </span>
+                </div>
+
+                <!-- Onglets TAG Stéréo / Spectres / Banc PS -->
+                <div class="grid grid-cols-3 gap-1 bg-zinc-950 p-1 rounded-lg border border-zinc-800 text-[11px] font-medium">
+                    <button type="button" data-tag-tab="stereo" class="tag-tab-btn py-1.5 px-1.5 rounded-md bg-amber-400/20 text-amber-200 border border-amber-400/40 truncate">
+                        TAG Stéréo
+                    </button>
+                    <button type="button" data-tag-tab="spectra" class="tag-tab-btn py-1.5 px-1.5 rounded-md text-zinc-400 hover:text-zinc-200 truncate">
+                        Spectres
+                    </button>
+                    <button type="button" data-tag-tab="bench" class="tag-tab-btn py-1.5 px-1.5 rounded-md text-zinc-400 hover:text-zinc-200 truncate">
+                        Banc PS
+                    </button>
+                </div>
+
+                <div id="tagTabContent" class="text-xs text-zinc-300 space-y-2">
+                    <p class="text-[11px] text-zinc-400 leading-relaxed">
+                        Reconstruction photométrique multi-angles (Albedo, Normales 3D et Courbure/Laplacien) pour isoler rayures, dings et blanchiment.
+                    </p>
+                    <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <button type="button" data-quick-mode="normal_map" class="quick-mode-btn px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">
+                            Normal Map 3D
+                        </button>
+                        <button type="button" data-quick-mode="raking" class="quick-mode-btn px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">
+                            Lumière rasante
+                        </button>
+                        <button type="button" data-quick-mode="curvature" class="quick-mode-btn px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">
+                            Courbure / Laplacien
+                        </button>
+                        <button type="button" data-quick-mode="albedo" class="quick-mode-btn px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">
+                            Albedo plat
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bloc Paramètres optiques -->
+            <div class="rounded-xl bg-zinc-900/85 border border-zinc-800 p-3.5 space-y-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Paramètres optiques</h3>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <label for="optGain" class="text-zinc-300">Gain filtre</label>
+                        <span id="optGainVal" class="font-mono text-amber-300">65%</span>
+                    </div>
+                    <input id="optGain" type="range" min="10" max="100" value="65" class="w-full accent-amber-400 cursor-pointer">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <label for="optRadius" class="text-zinc-300">Rayon fond</label>
+                        <span id="optRadiusVal" class="font-mono text-amber-300">6 px</span>
+                    </div>
+                    <input id="optRadius" type="range" min="2" max="18" value="6" class="w-full accent-amber-400 cursor-pointer">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <label for="optThreshold" class="text-zinc-300">Seuil anomalie</label>
+                        <span id="optThresholdVal" class="font-mono text-amber-300">35%</span>
+                    </div>
+                    <input id="optThreshold" type="range" min="5" max="90" value="35" class="w-full accent-amber-400 cursor-pointer">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <label for="optGamma" class="text-zinc-300">Contraste / Gamma</label>
+                        <span id="optGammaVal" class="font-mono text-amber-300">1.15</span>
+                    </div>
+                    <input id="optGamma" type="range" min="60" max="180" value="115" class="w-full accent-amber-400 cursor-pointer">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <label for="optAngle" class="text-zinc-300">Angle lumière rasante</label>
+                        <span id="optAngleVal" class="font-mono text-amber-300">30°</span>
+                    </div>
+                    <input id="optAngle" type="range" min="0" max="360" value="30" class="w-full accent-amber-400 cursor-pointer">
+                </div>
+
+                <label class="flex items-center justify-between gap-2 text-xs text-zinc-300 pt-1 cursor-pointer">
+                    <span>Auto-contraste zones sombres</span>
+                    <input id="optAutoDark" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded cursor-pointer">
+                </label>
+
+                <label class="flex items-center justify-between gap-2 text-xs text-zinc-300 cursor-pointer">
+                    <span>Maintenir clic = voir brut</span>
+                    <input id="optHoldRaw" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded cursor-pointer">
+                </label>
+            </div>
+        </aside>
+
+        <!-- Colonne centrale : Carte d'inspection -->
+        <section class="lg:col-span-6 inspection-stage relative flex flex-col justify-between p-3 sm:p-4 min-h-[460px] lg:h-[calc(100vh-56px)] overflow-hidden">
+
+            <!-- Barre d'outils supérieure de la carte -->
+            <div class="flex flex-wrap items-center justify-between gap-2 z-20">
+                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-zinc-900/90 border border-zinc-800 text-xs font-mono text-zinc-300">
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="cardResolution">630 × 880 px</span>
+                </div>
+
+                <!-- Choix du type de défaut pour les repères au clic droit -->
+                <div id="defectTypeBar" class="inline-flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 rounded-lg p-1 text-[11px]">
+                    <button type="button" data-defect="scratch" class="defect-pick-btn px-2 py-1 rounded-md bg-rose-500/20 text-rose-200 border border-rose-500/40 font-medium transition">
+                        Rayure
+                    </button>
+                    <button type="button" data-defect="oil" class="defect-pick-btn px-2 py-1 rounded-md text-zinc-300 hover:bg-zinc-800 font-medium transition">
+                        Gras
+                    </button>
+                    <button type="button" data-defect="dust" class="defect-pick-btn px-2 py-1 rounded-md text-zinc-300 hover:bg-zinc-800 font-medium transition">
+                        Poussière
+                    </button>
+                    <button type="button" data-defect="corner" class="defect-pick-btn px-2 py-1 rounded-md text-zinc-300 hover:bg-zinc-800 font-medium transition">
+                        Coin/Bord
+                    </button>
+                </div>
+
+                <!-- Zoom -->
+                <div class="inline-flex items-center gap-1 bg-zinc-900/90 border border-zinc-800 rounded-lg p-1 text-xs font-mono">
+                    <button id="btnZoomOut" type="button" class="px-2 py-1 rounded hover:bg-zinc-800 text-zinc-300">-</button>
+                    <span id="zoomLabel" class="px-1.5 text-zinc-200">100%</span>
+                    <button id="btnZoomIn" type="button" class="px-2 py-1 rounded hover:bg-zinc-800 text-zinc-300">+</button>
+                    <button id="btnZoomReset" type="button" class="px-2 py-1 rounded hover:bg-zinc-800 text-zinc-400 text-[11px]">Reset</button>
+                </div>
+            </div>
+
+            <!-- Zone d'affichage de la carte -->
+            <div id="cardViewport" class="relative flex-1 w-full flex items-center justify-center overflow-hidden my-2 select-none">
+                <div id="cardScaler" class="relative inline-flex items-center justify-center origin-center will-change-transform">
+                    <canvas id="cardCanvas" class="max-h-[calc(100vh-215px)] w-auto max-w-full rounded-lg shadow-2xl border border-zinc-700/80 cursor-crosshair block"></canvas>
+                </div>
+
+                <!-- Réticule souris orange centré exactement sur le pointeur -->
+                <div id="orangeMouseReticle" class="hidden pointer-events-none fixed left-0 top-0 z-40 w-8 h-8 rounded-full border-2 border-amber-400 shadow-[0_0_12px_rgba(251,191,36,0.65)] flex items-center justify-center will-change-transform">
+                    <span class="w-1.5 h-1.5 rounded-full bg-amber-300"></span>
+                </div>
+            </div>
+
+            <!-- 4 curseurs rapides en bas -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-zinc-900/90 border border-zinc-800 rounded-xl p-2.5 z-20 text-[11px]">
+                <div>
+                    <div class="flex justify-between text-zinc-400 mb-0.5">
+                        <span>Gain</span>
+                        <span id="quickGainVal" class="font-mono text-amber-300">65%</span>
+                    </div>
+                    <input id="quickGain" type="range" min="10" max="100" value="65" class="w-full accent-amber-400 cursor-pointer h-1.5">
+                </div>
+                <div>
+                    <div class="flex justify-between text-zinc-400 mb-0.5">
+                        <span>Rayon</span>
+                        <span id="quickRadiusVal" class="font-mono text-amber-300">6 px</span>
+                    </div>
+                    <input id="quickRadius" type="range" min="2" max="18" value="6" class="w-full accent-amber-400 cursor-pointer h-1.5">
+                </div>
+                <div>
+                    <div class="flex justify-between text-zinc-400 mb-0.5">
+                        <span>Seuil</span>
+                        <span id="quickThresholdVal" class="font-mono text-amber-300">35%</span>
+                    </div>
+                    <input id="quickThreshold" type="range" min="5" max="90" value="35" class="w-full accent-amber-400 cursor-pointer h-1.5">
+                </div>
+                <div>
+                    <div class="flex justify-between text-zinc-400 mb-0.5">
+                        <span>Angle</span>
+                        <span id="quickAngleVal" class="font-mono text-amber-300">30°</span>
+                    </div>
+                    <input id="quickAngle" type="range" min="0" max="360" value="30" class="w-full accent-amber-400 cursor-pointer h-1.5">
+                </div>
+            </div>
+        </section>
+
+        <!-- Colonne droite : Aperçu carte + Estimation pré-grading + Défauts notés -->
+        <aside class="lg:col-span-3 border-t lg:border-t-0 lg:border-l border-zinc-800/90 bg-zinc-950/70 p-3.5 flex flex-col gap-3.5 overflow-y-auto">
+
+            <!-- Aperçu carte -->
+            <div class="rounded-xl bg-zinc-900/85 border border-zinc-800 p-3">
+                <div class="flex items-center justify-between mb-2">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Aperçu carte</h2>
+                    <span id="miniZoomLabel" class="text-[11px] font-mono text-zinc-400">100%</span>
+                </div>
+                <div class="w-full h-32 rounded-lg bg-zinc-950 border border-zinc-800/90 flex items-center justify-center overflow-hidden">
+                    <canvas id="miniCanvas" class="max-h-full max-w-full object-contain block"></canvas>
+                </div>
+            </div>
+
+            <!-- Estimation pré-grading -->
+            <div class="rounded-xl bg-zinc-900/85 border border-zinc-800 p-3.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Estimation pré-grading</span>
+                    <span id="gradeTag" class="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        GEM MINT
+                    </span>
+                </div>
+
+                <div class="flex items-baseline justify-between mt-2">
+                    <div id="gradeScore" class="text-3xl font-bold font-mono text-white">
+                        10.0 <span class="text-sm font-normal text-zinc-500">/ 10</span>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[11px] text-zinc-400">Repères</div>
+                        <div id="markerTotal" class="text-lg font-bold font-mono text-amber-300">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Défauts notés -->
+            <div class="flex-1 flex flex-col min-h-[160px] rounded-xl bg-zinc-900/85 border border-zinc-800 p-3.5">
+                <div class="flex items-center justify-between gap-2 mb-2.5">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Défauts notés</h2>
+                    <div class="flex items-center gap-2">
+                        <button id="btnExportJson" type="button" class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-amber-200 transition">
+                            JSON
+                        </button>
+                        <button id="btnClearMarkers" type="button" class="text-[11px] font-mono text-zinc-400 hover:text-rose-300 transition">
+                            Effacer
+                        </button>
+                    </div>
+                </div>
+
+                <div id="markersContainer" class="space-y-2 overflow-y-auto pr-0.5 flex-1">
+                    <div class="rounded-lg border border-dashed border-zinc-800 p-3 text-center text-xs text-zinc-500">
+                        Aucun défaut noté. Clique sur la carte pour ajouter un repère.
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Modale Smartphone -->
+    <div id="phoneModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-white">Connexion Smartphone</h3>
+                <button id="btnClosePhoneModal" type="button" class="text-xs font-mono text-zinc-400 hover:text-white px-2 py-1 rounded bg-zinc-800">
+                    Fermer
+                </button>
+            </div>
+
+            <p class="text-xs text-zinc-400 leading-relaxed">
+                Scanne le QR code ou copie le lien de session pour ouvrir la vue mobile d'inspection.
+            </p>
+
+            <div class="flex flex-col items-center justify-center bg-zinc-950 border border-zinc-800 rounded-xl p-4 gap-2">
+                <div id="qrCodeBox" class="bg-white p-2.5 rounded-lg"></div>
+                <div id="sessionCodeText" class="text-xs font-mono text-amber-300">SESSION-TCG</div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <input id="sessionLinkInput" type="text" readonly class="flex-1 bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-1.5 text-xs font-mono text-zinc-300">
+                <button id="btnCopySessionLink" type="button" class="px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold text-xs transition">
+                    Copier
+                </button>
+                <button id="btnNewSession" type="button" class="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs transition">
+                    Nouveau
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale Aide -->
+    <div id="helpModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-2xl rounded-2xl bg-zinc-900 border border-zinc-800 p-5 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm sm:text-base font-bold text-white">Tutoriel complet — Bien utiliser PokeScan</h3>
+                    <p id="tutorialStepCounter" class="text-[11px] font-mono text-amber-300 mt-0.5">Étape 1 / 5</p>
+                </div>
+                <button id="btnCloseHelpModal" type="button" class="text-xs font-mono text-zinc-400 hover:text-white px-2.5 py-1 rounded bg-zinc-800">
+                    Fermer
+                </button>
+            </div>
+
+            <!-- Indicateurs d'étapes -->
+            <div id="tutorialDots" class="grid grid-cols-5 gap-1.5">
+                <span class="h-1.5 rounded-full bg-amber-400"></span>
+                <span class="h-1.5 rounded-full bg-zinc-800"></span>
+                <span class="h-1.5 rounded-full bg-zinc-800"></span>
+                <span class="h-1.5 rounded-full bg-zinc-800"></span>
+                <span class="h-1.5 rounded-full bg-zinc-800"></span>
+            </div>
+
+            <!-- Illustration SVG + légende + explication détaillée de l'étape courante -->
+            <div class="rounded-xl bg-zinc-950 border border-zinc-800/90 p-3.5 flex flex-col items-center justify-center gap-2">
+                <svg id="tutorialIllustration" class="w-full max-w-xl h-48 sm:h-52" viewBox="0 0 520 190" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+                <div id="tutorialCaption" class="text-[11px] font-mono text-zinc-400 text-center"></div>
+            </div>
+
+            <div class="space-y-2">
+                <h4 id="tutorialStepTitle" class="text-sm sm:text-base font-semibold text-amber-300"></h4>
+                <p id="tutorialStepDesc" class="text-xs sm:text-sm text-zinc-300 leading-relaxed"></p>
+                <ul id="tutorialStepBullets" class="space-y-1 text-xs text-zinc-400 list-disc pl-5"></ul>
+            </div>
+
+            <!-- Navigation Précédent / Suivant / Terminer -->
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-zinc-800/80">
+                <button id="btnPrevTutorialStep" type="button" class="px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium transition disabled:opacity-40 disabled:pointer-events-none">
+                    Précédent
+                </button>
+                <div class="flex items-center gap-2">
+                    <button id="btnNextTutorialStep" type="button" class="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-zinc-950 font-semibold text-xs transition">
+                        Suivant
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const DEFECT_INFO = {
+                scratch: { label: 'Rayure', color: '#fb7185', penalty: 0.75 },
+                oil:     { label: 'Gras', color: '#c084fc', penalty: 0.60 },
+                dust:    { label: 'Poussière', color: '#fbbf24', penalty: 0.20 },
+                corner:  { label: 'Coin/Bord', color: '#38bdf8', penalty: 0.85 }
+            };
+
+            const state = {
+                mode: 'normal_map', // 'normal_map' | 'raking' | 'curvature' | 'albedo' | 'lab_l' | 'hsv_s' | 'highpass' | 'gabor' | 'tophat_blackhat' | 'clahe_variance' | 'uv_ir_diff'
+                gain: 65,
+                radius: 6,
+                threshold: 35,
+                gamma: 115,
+                angle: 30,
+                autoDark: true,
+                holdRaw: true,
+                holdingRaw: false,
+                zoom: 1,
+                panX: 0,
+                panY: 0,
+                defectType: 'scratch',
+                markers: [],
+                hasImage: false,
+                sessionId: ''
+            };
+
+            const cardCanvas = document.getElementById('cardCanvas');
+            const ctx = cardCanvas.getContext('2d', { willReadFrequently: true });
+
+            const rawCanvas = document.createElement('canvas');
+            const rawCtx = rawCanvas.getContext('2d', { willReadFrequently: true });
+
+            // Buffer de travail borné pour garder un calcul temps réel fluide même sur photo haute définition
+            const WORK_MAX_SIDE = 1100;
+            const workCanvas = document.createElement('canvas');
+            const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+            const filteredWorkCanvas = document.createElement('canvas');
+            const filteredWorkCtx = filteredWorkCanvas.getContext('2d', { willReadFrequently: true });
+
+            let cachedFilterKey = '';
+            let renderRafId = null;
+            let miniRenderRafId = null;
+            let reticleRafId = null;
+            let pendingMouseEvent = null;
+
+            const miniCanvas = document.getElementById('miniCanvas');
+            const miniCtx = miniCanvas.getContext('2d');
+
+            const cardScaler = document.getElementById('cardScaler');
+            const cardViewport = document.getElementById('cardViewport');
+            const reticle = document.getElementById('orangeMouseReticle');
+
+            const statusBanner = document.getElementById('statusBanner');
+            const statusBannerText = document.getElementById('statusBannerText');
+
+            function showStatus(msg) {
+                statusBannerText.textContent = msg;
+                statusBanner.classList.remove('hidden');
+            }
+
+            document.getElementById('btnCloseStatus').addEventListener('click', () => {
+                statusBanner.classList.add('hidden');
+            });
+
+            function scheduleRenderCard(forceRecompute = false) {
+                if (forceRecompute) {
+                    cachedFilterKey = '';
+                }
+                if (renderRafId !== null) return;
+                renderRafId = requestAnimationFrame(() => {
+                    renderRafId = null;
+                    renderCard();
+                });
+            }
+
+            function scheduleMiniMap() {
+                if (miniRenderRafId !== null) return;
+                miniRenderRafId = requestAnimationFrame(() => {
+                    miniRenderRafId = null;
+                    renderMiniMap();
+                });
+            }
+
+            function rebuildWorkBuffer() {
+                const srcW = rawCanvas.width;
+                const srcH = rawCanvas.height;
+                if (!srcW || !srcH) return;
+                const scale = Math.min(1, WORK_MAX_SIDE / Math.max(srcW, srcH));
+                workCanvas.width = Math.max(1, Math.round(srcW * scale));
+                workCanvas.height = Math.max(1, Math.round(srcH * scale));
+                workCtx.imageSmoothingEnabled = scale < 1;
+                workCtx.clearRect(0, 0, workCanvas.width, workCanvas.height);
+                workCtx.drawImage(rawCanvas, 0, 0, workCanvas.width, workCanvas.height);
+                filteredWorkCanvas.width = workCanvas.width;
+                filteredWorkCanvas.height = workCanvas.height;
+                cachedFilterKey = '';
+            }
+
+            function syncSliders() {
+                document.getElementById('optGain').value = state.gain;
+                document.getElementById('quickGain').value = state.gain;
+                document.getElementById('optGainVal').textContent = `${state.gain}%`;
+                document.getElementById('quickGainVal').textContent = `${state.gain}%`;
+
+                document.getElementById('optRadius').value = state.radius;
+                document.getElementById('quickRadius').value = state.radius;
+                document.getElementById('optRadiusVal').textContent = `${state.radius} px`;
+                document.getElementById('quickRadiusVal').textContent = `${state.radius} px`;
+
+                document.getElementById('optThreshold').value = state.threshold;
+                document.getElementById('quickThreshold').value = state.threshold;
+                document.getElementById('optThresholdVal').textContent = `${state.threshold}%`;
+                document.getElementById('quickThresholdVal').textContent = `${state.threshold}%`;
+
+                document.getElementById('optGamma').value = state.gamma;
+                document.getElementById('optGammaVal').textContent = (state.gamma / 100).toFixed(2);
+
+                document.getElementById('optAngle').value = state.angle;
+                document.getElementById('quickAngle').value = state.angle;
+                document.getElementById('optAngleVal').textContent = `${state.angle}°`;
+                document.getElementById('quickAngleVal').textContent = `${state.angle}°`;
+            }
+
+            [
+                ['optGain', 'quickGain', 'gain'],
+                ['optRadius', 'quickRadius', 'radius'],
+                ['optThreshold', 'quickThreshold', 'threshold'],
+                ['optAngle', 'quickAngle', 'angle']
+            ].forEach(([aId, bId, key]) => {
+                const a = document.getElementById(aId);
+                const b = document.getElementById(bId);
+                const handler = (val) => {
+                    state[key] = Number(val);
+                    syncSliders();
+                    scheduleRenderCard(true);
+                };
+                a.addEventListener('input', () => handler(a.value));
+                b.addEventListener('input', () => handler(b.value));
+            });
+
+            document.getElementById('optGamma').addEventListener('input', (e) => {
+                state.gamma = Number(e.target.value);
+                syncSliders();
+                scheduleRenderCard(true);
+            });
+
+            document.getElementById('optAutoDark').addEventListener('change', (e) => {
+                state.autoDark = e.target.checked;
+                scheduleRenderCard(true);
+            });
+
+            document.getElementById('optHoldRaw').addEventListener('change', (e) => {
+                state.holdRaw = e.target.checked;
+            });
+
+            // Onglets TAG Stéréo / Spectres / Banc PS
+            document.querySelectorAll('.tag-tab-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.tag-tab-btn').forEach((b) => {
+                        b.className = 'tag-tab-btn py-1.5 px-1.5 rounded-md text-zinc-400 hover:text-zinc-200 truncate';
+                    });
+                    btn.className = 'tag-tab-btn py-1.5 px-1.5 rounded-md bg-amber-400/20 text-amber-200 border border-amber-400/40 truncate';
+
+                    const tab = btn.dataset.tagTab;
+                    const box = document.getElementById('tagTabContent');
+                    if (tab === 'stereo') {
+                        box.innerHTML = `
+                            <p class="text-[11px] text-zinc-400 leading-relaxed">
+                                Photométrie I = L·N, espaces LAB/HSV, Passe-Haut, Gabor multi-angles, Top/Black-Hat, CLAHE/Variance &amp; UV/IR.
+                            </p>
+                            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                                <button type="button" data-quick-mode="normal_map" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">Stéréo Normal 3D</button>
+                                <button type="button" data-quick-mode="raking" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">Sobel / Rasante</button>
+                                <button type="button" data-quick-mode="highpass" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">Passe-Haut (HP)</button>
+                                <button type="button" data-quick-mode="gabor" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">Gabor 0°/45°/90°</button>
+                                <button type="button" data-quick-mode="tophat_blackhat" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">Top / Black-Hat</button>
+                                <button type="button" data-quick-mode="clahe_variance" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">CLAHE + Variance</button>
+                                <button type="button" data-quick-mode="lab_l" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">LAB Canal L</button>
+                                <button type="button" data-quick-mode="hsv_s" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">HSV Saturation</button>
+                                <button type="button" data-quick-mode="uv_ir_diff" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">Écart UV/IR - RGB</button>
+                                <button type="button" data-quick-mode="curvature" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">Laplacien</button>
+                            </div>
+                        `;
+                    } else if (tab === 'spectra') {
+                        box.innerHTML = `
+                            <p class="text-[11px] text-zinc-400 leading-relaxed">
+                                Décomposition LAB / HSV, différence UV/IR vs RGB et égalisation locale CLAHE sans saturation Holo.
+                            </p>
+                            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                                <button type="button" data-quick-mode="lab_l" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">LAB Canal L</button>
+                                <button type="button" data-quick-mode="hsv_s" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">HSV Saturation</button>
+                                <button type="button" data-quick-mode="uv_ir_diff" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">UV/IR vs RGB</button>
+                                <button type="button" data-quick-mode="clahe_variance" class="quick-mode-btn px-2 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 border border-zinc-800 text-left text-zinc-200 truncate">CLAHE + Variance</button>
+                            </div>
+                        `;
+                    } else {
+                        box.innerHTML = `
+                            <p class="text-[11px] text-zinc-400 leading-relaxed">
+                                Banc stéréophotométrique : 4 à 8 rampes LED rasantes (15°) + Passe-Haut, Gabor et Top/Black-Hat.
+                            </p>
+                            <div class="text-[11px] font-mono text-zinc-400 bg-zinc-950 border border-zinc-800 rounded-lg p-2">
+                                Étalon : 63 × 88 mm • Angle : ${state.angle}°
+                            </div>
+                        `;
+                    }
+                    bindQuickModes();
+                });
+            });
+
+            function bindQuickModes() {
+                document.querySelectorAll('.quick-mode-btn').forEach((b) => {
+                    b.addEventListener('click', () => {
+                        state.mode = b.dataset.quickMode || 'normal_map';
+                        scheduleRenderCard(true);
+                    });
+                });
+            }
+            bindQuickModes();
+
+            // Sélection du type de défaut (Rayure, Gras, Poussière, Coin/Bord)
+            const DEFECT_STYLES = {
+                scratch: ['bg-rose-500/20', 'text-rose-200', 'border', 'border-rose-500/40'],
+                oil:     ['bg-purple-500/20', 'text-purple-200', 'border', 'border-purple-500/40'],
+                dust:    ['bg-amber-400/20', 'text-amber-200', 'border', 'border-amber-400/40'],
+                corner:  ['bg-sky-500/20', 'text-sky-200', 'border', 'border-sky-500/40']
+            };
+
+            document.querySelectorAll('.defect-pick-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const chosen = btn.dataset.defect;
+                    if (!chosen || !DEFECT_INFO[chosen]) return;
+                    state.defectType = chosen;
+
+                    document.querySelectorAll('.defect-pick-btn').forEach((b) => {
+                        b.className = 'defect-pick-btn px-2 py-1 rounded-md text-zinc-300 hover:bg-zinc-800 font-medium transition';
+                    });
+                    btn.className = `defect-pick-btn px-2 py-1 rounded-md font-medium transition ${(DEFECT_STYLES[chosen] || DEFECT_STYLES.scratch).join(' ')}`;
+                });
+            });
+
+            // Carte de test
+            function loadDemoCard() {
+                const w = 630;
+                const h = 880;
+                rawCanvas.width = w;
+                rawCanvas.height = h;
+
+                const grad = rawCtx.createLinearGradient(0, 0, w, h);
+                grad.addColorStop(0, '#1e293b');
+                grad.addColorStop(1, '#0f172a');
+                rawCtx.fillStyle = grad;
+                rawCtx.fillRect(0, 0, w, h);
+
+                rawCtx.strokeStyle = '#eab308';
+                rawCtx.lineWidth = 22;
+                rawCtx.strokeRect(16, 16, w - 32, h - 32);
+
+                const art = rawCtx.createLinearGradient(56, 92, w - 56, 450);
+                art.addColorStop(0, '#0284c7');
+                art.addColorStop(0.55, '#4f46e5');
+                art.addColorStop(1, '#1e1b4b');
+                rawCtx.fillStyle = art;
+                rawCtx.fillRect(56, 92, w - 112, 355);
+
+                rawCtx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+                rawCtx.beginPath();
+                rawCtx.arc(w / 2, 268, 92, 0, Math.PI * 2);
+                rawCtx.fill();
+
+                rawCtx.fillStyle = '#18181b';
+                rawCtx.fillRect(56, 515, w - 112, 275);
+                rawCtx.strokeStyle = '#3f3f46';
+                rawCtx.lineWidth = 2;
+                rawCtx.strokeRect(56, 515, w - 112, 275);
+
+                // Rayure simulée
+                rawCtx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+                rawCtx.lineWidth = 2;
+                rawCtx.beginPath();
+                rawCtx.moveTo(150, 170);
+                rawCtx.lineTo(345, 290);
+                rawCtx.stroke();
+
+                // Trace grasse
+                const oil = rawCtx.createRadialGradient(435, 625, 6, 435, 625, 60);
+                oil.addColorStop(0, 'rgba(244, 244, 245, 0.35)');
+                oil.addColorStop(1, 'rgba(244, 244, 245, 0)');
+                rawCtx.fillStyle = oil;
+                rawCtx.beginPath();
+                rawCtx.arc(435, 625, 60, 0, Math.PI * 2);
+                rawCtx.fill();
+
+                state.hasImage = true;
+                state.markers = [];
+                state.zoom = 1;
+                state.panX = 0;
+                state.panY = 0;
+                document.getElementById('cardResolution').textContent = `${w} × ${h} px`;
+                rebuildWorkBuffer();
+                applyTransform();
+                renderCard();
+                renderMiniMap();
+                updateMarkers();
+            }
+
+            // Chargement d'une photo importée par l'utilisateur (taille et qualité d'origine conservées)
+            function displayLoadedSource(source, w, h, labelName) {
+                rawCanvas.width = w;
+                rawCanvas.height = h;
+                rawCtx.imageSmoothingEnabled = false;
+                rawCtx.clearRect(0, 0, w, h);
+                rawCtx.drawImage(source, 0, 0, w, h);
+
+                cardCanvas.width = w;
+                cardCanvas.height = h;
+                ctx.imageSmoothingEnabled = false;
+                ctx.clearRect(0, 0, w, h);
+                ctx.drawImage(rawCanvas, 0, 0, w, h);
+
+                state.hasImage = true;
+                state.holdingRaw = false;
+                state.markers = [];
+                state.zoom = 1;
+                state.panX = 0;
+                state.panY = 0;
+
+                document.getElementById('cardResolution').textContent = `${w} × ${h} px (origine)`;
+                rebuildWorkBuffer();
+                applyTransform();
+                renderCard();
+                renderMiniMap();
+                updateMarkers();
+                showStatus(`Carte importée${labelName ? ` (${labelName})` : ''} à la taille d'origine (${w} × ${h} px).`);
+            }
+
+            document.getElementById('fileInput').addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+
+                const fallbackWithImg = (srcUrl) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const w = img.naturalWidth || img.width;
+                        const h = img.naturalHeight || img.height;
+                        if (!w || !h) {
+                            showStatus('Dimensions d\'image invalides.');
+                            return;
+                        }
+                        displayLoadedSource(img, w, h, file.name);
+                        if (srcUrl.startsWith('blob:')) URL.revokeObjectURL(srcUrl);
+                    };
+                    img.onerror = () => {
+                        if (srcUrl.startsWith('blob:')) URL.revokeObjectURL(srcUrl);
+                        showStatus('Impossible d\'afficher ce fichier image.');
+                    };
+                    img.src = srcUrl;
+                };
+
+                if (typeof createImageBitmap === 'function') {
+                    createImageBitmap(file).then((bitmap) => {
+                        const w = bitmap.width;
+                        const h = bitmap.height;
+                        if (!w || !h) {
+                            bitmap.close();
+                            showStatus('Dimensions d\'image invalides.');
+                            return;
+                        }
+                        displayLoadedSource(bitmap, w, h, file.name);
+                        if (typeof bitmap.close === 'function') bitmap.close();
+                    }).catch(() => {
+                        const blobUrl = URL.createObjectURL(file);
+                        fallbackWithImg(blobUrl);
+                    });
+                } else {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        if (ev.target && typeof ev.target.result === 'string') {
+                            fallbackWithImg(ev.target.result);
+                        }
+                    };
+                    reader.onerror = () => showStatus('Erreur de lecture du fichier.');
+                    reader.readAsDataURL(file);
+                }
+
+                e.target.value = '';
+            });
+
+            document.getElementById('btnDemoCard').addEventListener('click', () => {
+                loadDemoCard();
+                showStatus('Carte de test chargée.');
+            });
+
+            // Calcul optique mis en cache sur workCanvas pour un rendu fluide
+            function recomputeFilteredWorkCache() {
+                const w = workCanvas.width;
+                const h = workCanvas.height;
+                if (!w || !h) return;
+
+                const filterKey = [
+                    state.mode,
+                    state.gain,
+                    state.radius,
+                    state.threshold,
+                    state.gamma,
+                    state.angle,
+                    state.autoDark ? 1 : 0,
+                    w,
+                    h
+                ].join('|');
+
+                if (cachedFilterKey === filterKey) return;
+
+                try {
+                    const src = workCtx.getImageData(0, 0, w, h);
+                    const s = src.data;
+                    const out = filteredWorkCtx.createImageData(w, h);
+                    const o = out.data;
+
+                    const gFactor = state.gain / 100;
+                    const thrFactor = state.threshold / 100;
+                    const rad = (state.angle * Math.PI) / 180;
+                    const lx = Math.cos(rad);
+                    const ly = Math.sin(rad);
+                    const gammaInv = 1 / (state.gamma / 100);
+                    const step = Math.max(2, Math.round(state.radius));
+                    const nPixels = w * h;
+
+                    const lum = new Float32Array(nPixels);
+                    const satArr = new Float32Array(nPixels);
+                    const bgArr = new Float32Array(nPixels);
+
+                    for (let i = 0; i < nPixels; i++) {
+                        const idx = i * 4;
+                        const r = s[idx];
+                        const g = s[idx + 1];
+                        const b = s[idx + 2];
+
+                        let l = 0.299 * r + 0.587 * g + 0.114 * b;
+                        if (state.autoDark && l < 80) {
+                            l = l * (1 + 0.35 * gFactor);
+                        }
+                        lum[i] = Math.pow(Math.max(0, Math.min(255, l)) / 255, gammaInv) * 255;
+
+                        const mx = Math.max(r, g, b);
+                        const mn = Math.min(r, g, b);
+                        satArr[i] = mx === 0 ? 0 : ((mx - mn) / mx) * 255;
+                    }
+
+                    // Passe horizontale puis verticale en O(N) pour lisser le fond local
+                    const horizMean = new Float32Array(nPixels);
+                    const prefixRow = new Float32Array(w + 1);
+                    for (let y = 0; y < h; y++) {
+                        const rowOff = y * w;
+                        prefixRow[0] = 0;
+                        for (let x = 0; x < w; x++) {
+                            prefixRow[x + 1] = prefixRow[x] + lum[rowOff + x];
+                        }
+                        for (let x = 0; x < w; x++) {
+                            const x0 = Math.max(0, x - step);
+                            const x1 = Math.min(w - 1, x + step);
+                            horizMean[rowOff + x] = (prefixRow[x1 + 1] - prefixRow[x0]) / (x1 - x0 + 1);
+                        }
+                    }
+
+                    const prefixCol = new Float32Array(h + 1);
+                    for (let x = 0; x < w; x++) {
+                        prefixCol[0] = 0;
+                        for (let y = 0; y < h; y++) {
+                            prefixCol[y + 1] = prefixCol[y] + horizMean[y * w + x];
+                        }
+                        for (let y = 0; y < h; y++) {
+                            const y0 = Math.max(0, y - step);
+                            const y1 = Math.min(h - 1, y + step);
+                            bgArr[y * w + x] = (prefixCol[y1 + 1] - prefixCol[y0]) / (y1 - y0 + 1);
+                        }
+                    }
+
+                    const gaborDirs = [
+                        [1, 0],
+                        [Math.SQRT1_2, Math.SQRT1_2],
+                        [0, 1],
+                        [-Math.SQRT1_2, Math.SQRT1_2]
+                    ];
+
+                    for (let y = 0; y < h; y++) {
+                        const yPrev = Math.max(0, y - 1);
+                        const yNext = Math.min(h - 1, y + 1);
+                        const yBgPrev = Math.max(0, y - step);
+                        const yBgNext = Math.min(h - 1, y + step);
+                        const rowOff = y * w;
+
+                        for (let x = 0; x < w; x++) {
+                            const xPrev = Math.max(0, x - 1);
+                            const xNext = Math.min(w - 1, x + 1);
+                            const xBgPrev = Math.max(0, x - step);
+                            const xBgNext = Math.min(w - 1, x + step);
+
+                            const i = rowOff + x;
+                            const idx = i * 4;
+                            const r = s[idx];
+                            const g = s[idx + 1];
+                            const b = s[idx + 2];
+
+                            const gx = lum[rowOff + xNext] - lum[rowOff + xPrev];
+                            const gy = lum[yNext * w + x] - lum[yPrev * w + x];
+                            const bgAvg = (
+                                lum[yBgPrev * w + x] +
+                                lum[yBgNext * w + x] +
+                                lum[rowOff + xBgPrev] +
+                                lum[rowOff + xBgNext]
+                            ) * 0.25;
+                            const diff = lum[i] - bgAvg;
+                            const localMean = bgArr[i];
+                            const highPass = lum[i] - localMean;
+
+                            if (state.mode === 'normal_map') {
+                                o[idx] = Math.max(0, Math.min(255, 128 + gx * (1.4 + gFactor * 2.4)));
+                                o[idx + 1] = Math.max(0, Math.min(255, 128 + gy * (1.4 + gFactor * 2.4)));
+                                o[idx + 2] = Math.max(0, Math.min(255, 195 - Math.abs(diff) * (0.7 + gFactor * 1.2)));
+                            } else if (state.mode === 'raking') {
+                                const shade = (gx * lx + gy * ly) * (1.5 + gFactor * 3.8);
+                                const v = Math.max(0, Math.min(255, lum[i] * 0.45 + 100 + shade));
+                                o[idx] = v;
+                                o[idx + 1] = v;
+                                o[idx + 2] = Math.max(0, Math.min(255, v * 1.04));
+                            } else if (state.mode === 'curvature') {
+                                const lap = (
+                                    lum[rowOff + xNext] + lum[rowOff + xPrev] +
+                                    lum[yNext * w + x] + lum[yPrev * w + x] -
+                                    4 * lum[i]
+                                );
+                                const v = Math.max(0, Math.min(255, 128 + (diff * 1.2 + lap * 1.5) * (1.0 + gFactor * 2.5)));
+                                o[idx] = v;
+                                o[idx + 1] = v;
+                                o[idx + 2] = v;
+                            } else if (state.mode === 'lab_l') {
+                                const v = Math.max(0, Math.min(255, lum[i] + highPass * (0.6 + gFactor * 1.6)));
+                                o[idx] = v;
+                                o[idx + 1] = v;
+                                o[idx + 2] = v;
+                            } else if (state.mode === 'hsv_s') {
+                                const sv = Math.max(0, Math.min(255, satArr[i] * (1.1 + gFactor * 1.8)));
+                                o[idx] = Math.max(0, Math.min(255, sv * 0.85));
+                                o[idx + 1] = sv;
+                                o[idx + 2] = Math.max(0, Math.min(255, 255 - sv * 0.4));
+                            } else if (state.mode === 'highpass') {
+                                const hp = Math.max(0, Math.min(255, 128 + highPass * (1.6 + gFactor * 3.6)));
+                                o[idx] = hp;
+                                o[idx + 1] = hp;
+                                o[idx + 2] = hp;
+                            } else if (state.mode === 'gabor') {
+                                let maxGab = 0;
+                                for (let d = 0; d < gaborDirs.length; d++) {
+                                    const dirResp = Math.abs(gx * gaborDirs[d][0] + gy * gaborDirs[d][1]);
+                                    if (dirResp > maxGab) maxGab = dirResp;
+                                }
+                                const gVal = Math.max(0, Math.min(255, maxGab * (2.2 + gFactor * 4.5)));
+                                o[idx] = gVal;
+                                o[idx + 1] = Math.max(0, Math.min(255, gVal * 0.92));
+                                o[idx + 2] = Math.max(0, Math.min(255, 255 - gVal * 0.35));
+                            } else if (state.mode === 'tophat_blackhat') {
+                                const topHat = Math.max(0, lum[i] - localMean);
+                                const blackHat = Math.max(0, localMean - lum[i]);
+                                const thBoost = topHat * (1.8 + gFactor * 3.5);
+                                const bhBoost = blackHat * (1.8 + gFactor * 3.5);
+                                o[idx] = Math.max(0, Math.min(255, bhBoost));
+                                o[idx + 1] = Math.max(0, Math.min(255, Math.max(thBoost, bhBoost) * 0.65));
+                                o[idx + 2] = Math.max(0, Math.min(255, thBoost));
+                            } else if (state.mode === 'clahe_variance') {
+                                const claheVal = Math.max(0, Math.min(255, localMean + highPass * (1.5 + gFactor * 2.5)));
+                                const smoothBias = Math.max(0, 1.0 - Math.abs(highPass) / (18 + thrFactor * 45));
+                                const glossAlert = smoothBias * (45 + gFactor * 120);
+                                o[idx] = Math.max(0, Math.min(255, claheVal * 0.7 + glossAlert * 0.6));
+                                o[idx + 1] = Math.max(0, Math.min(255, claheVal * 0.75));
+                                o[idx + 2] = Math.max(0, Math.min(255, claheVal * 0.65 + glossAlert));
+                            } else if (state.mode === 'uv_ir_diff') {
+                                const uvIrDiff = Math.abs((b + r * 0.5) - (g * 1.25));
+                                const amp = Math.max(0, Math.min(255, uvIrDiff * (1.4 + gFactor * 3.0)));
+                                o[idx] = amp;
+                                o[idx + 1] = Math.max(0, Math.min(255, amp * 0.45));
+                                o[idx + 2] = Math.max(0, Math.min(255, amp * 1.15));
+                            } else {
+                                const flatBoost = 1 + 0.18 * gFactor;
+                                o[idx] = Math.max(0, Math.min(255, r * flatBoost));
+                                o[idx + 1] = Math.max(0, Math.min(255, g * flatBoost));
+                                o[idx + 2] = Math.max(0, Math.min(255, b * flatBoost));
+                            }
+                            o[idx + 3] = 255;
+                        }
+                    }
+
+                    filteredWorkCtx.putImageData(out, 0, 0);
+                    cachedFilterKey = filterKey;
+                } catch (err) {
+                    showStatus(`Erreur filtre : ${err.message}`);
+                }
+            }
+
+            // Calcul optique sur l'image (utilise le cache dès que les paramètres optiques n'ont pas changé)
+            function renderCard() {
+                if (!state.hasImage) return;
+                const w = rawCanvas.width;
+                const h = rawCanvas.height;
+                if (cardCanvas.width !== w || cardCanvas.height !== h) {
+                    cardCanvas.width = w;
+                    cardCanvas.height = h;
+                }
+
+                if (state.holdingRaw && state.holdRaw) {
+                    ctx.imageSmoothingEnabled = false;
+                    ctx.clearRect(0, 0, w, h);
+                    ctx.drawImage(rawCanvas, 0, 0, w, h);
+                } else {
+                    recomputeFilteredWorkCache();
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.clearRect(0, 0, w, h);
+                    ctx.drawImage(filteredWorkCanvas, 0, 0, w, h);
+                }
+
+                // Repères
+                if (state.markers.length > 0) {
+                    ctx.save();
+                    const r = Math.max(9, Math.round(Math.min(w, h) * 0.016));
+                    ctx.font = `bold ${Math.max(10, Math.round(r * 0.95))}px "JetBrains Mono", monospace`;
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'middle';
+                    state.markers.forEach((m, idx) => {
+                        const info = DEFECT_INFO[m.type] || DEFECT_INFO.scratch;
+                        ctx.beginPath();
+                        ctx.arc(m.x, m.y, r, 0, Math.PI * 2);
+                        ctx.fillStyle = 'rgba(9, 11, 15, 0.82)';
+                        ctx.fill();
+                        ctx.lineWidth = 2;
+                        ctx.strokeStyle = info.color;
+                        ctx.stroke();
+                        ctx.fillStyle = info.color;
+                        ctx.fillText(String(idx + 1), m.x, m.y + 0.5);
+                    });
+                    ctx.restore();
+                }
+
+                scheduleMiniMap();
+            }
+
+            function renderMiniMap() {
+                if (!state.hasImage) return;
+                miniCanvas.width = 160;
+                miniCanvas.height = 112;
+                miniCtx.clearRect(0, 0, miniCanvas.width, miniCanvas.height);
+                const scale = Math.min(miniCanvas.width / rawCanvas.width, miniCanvas.height / rawCanvas.height);
+                const dw = rawCanvas.width * scale;
+                const dh = rawCanvas.height * scale;
+                const dx = (miniCanvas.width - dw) / 2;
+                const dy = (miniCanvas.height - dh) / 2;
+                miniCtx.drawImage(rawCanvas, dx, dy, dw, dh);
+                document.getElementById('miniZoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
+            }
+
+            function applyTransform() {
+                cardScaler.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+                document.getElementById('zoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
+                document.getElementById('miniZoomLabel').textContent = `${Math.round(state.zoom * 100)}%`;
+            }
+
+            document.getElementById('btnZoomIn').addEventListener('click', () => {
+                state.zoom = Math.min(4, Number((state.zoom + 0.25).toFixed(2)));
+                applyTransform();
+            });
+
+            document.getElementById('btnZoomOut').addEventListener('click', () => {
+                state.zoom = Math.max(0.5, Number((state.zoom - 0.25).toFixed(2)));
+                if (state.zoom <= 1) { state.panX = 0; state.panY = 0; }
+                applyTransform();
+            });
+
+            document.getElementById('btnZoomReset').addEventListener('click', () => {
+                state.zoom = 1;
+                state.panX = 0;
+                state.panY = 0;
+                applyTransform();
+            });
+
+            cardViewport.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const delta = e.deltaY < 0 ? 0.2 : -0.2;
+                state.zoom = Math.max(0.5, Math.min(4, Number((state.zoom + delta).toFixed(2))));
+                if (state.zoom <= 1) { state.panX = 0; state.panY = 0; }
+                applyTransform();
+            }, { passive: false });
+
+            // Glisser-déposer + voir brut au maintien de clic
+            let isPanning = false;
+            let panStartX = 0;
+            let panStartY = 0;
+            let movedDistance = 0;
+            let holdTimer = null;
+
+            cardCanvas.addEventListener('mousedown', (e) => {
+                if (e.button !== 0 || !state.hasImage) return;
+                movedDistance = 0;
+                if (state.zoom > 1) {
+                    isPanning = true;
+                    panStartX = e.clientX - state.panX;
+                    panStartY = e.clientY - state.panY;
+                }
+                if (state.holdRaw) {
+                    holdTimer = setTimeout(() => {
+                        if (movedDistance < 5) {
+                            state.holdingRaw = true;
+                            scheduleRenderCard(false);
+                        }
+                    }, 180);
+                }
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                pendingMouseEvent = e;
+                if (reticleRafId !== null) return;
+                reticleRafId = requestAnimationFrame(() => {
+                    reticleRafId = null;
+                    const ev = pendingMouseEvent;
+                    if (!ev) return;
+
+                    if (state.hasImage) {
+                        const rect = cardCanvas.getBoundingClientRect();
+                        const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+                        if (inside) {
+                            reticle.classList.remove('hidden');
+                            reticle.style.transform = `translate3d(${Math.round(ev.clientX - 16)}px, ${Math.round(ev.clientY - 16)}px, 0)`;
+                        } else {
+                            reticle.classList.add('hidden');
+                        }
+                    } else {
+                        reticle.classList.add('hidden');
+                    }
+
+                    if (isPanning) {
+                        const nx = ev.clientX - panStartX;
+                        const ny = ev.clientY - panStartY;
+                        movedDistance = Math.hypot(nx - state.panX, ny - state.panY);
+                        state.panX = nx;
+                        state.panY = ny;
+                        applyTransform();
+                    }
+                });
+            });
+
+            window.addEventListener('mouseup', () => {
+                clearTimeout(holdTimer);
+                isPanning = false;
+                if (state.holdingRaw) {
+                    state.holdingRaw = false;
+                    scheduleRenderCard(false);
+                }
+            });
+
+            // Ajout d'un repère au clic droit de la souris
+            cardCanvas.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                if (!state.hasImage) return;
+                const rect = cardCanvas.getBoundingClientRect();
+                if (!rect.width || !rect.height) return;
+                const x = Math.round(((e.clientX - rect.left) / rect.width) * cardCanvas.width);
+                const y = Math.round(((e.clientY - rect.top) / rect.height) * cardCanvas.height);
+                if (x < 0 || x > cardCanvas.width || y < 0 || y > cardCanvas.height) return;
+
+                state.markers.push({
+                    id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                    type: state.defectType,
+                    x,
+                    y
+                });
+                scheduleRenderCard(false);
+                updateMarkers();
+            });
+
+            function updateMarkers() {
+                const container = document.getElementById('markersContainer');
+                document.getElementById('markerTotal').textContent = String(state.markers.length);
+
+                let pen = 0;
+                state.markers.forEach((m) => { pen += (DEFECT_INFO[m.type]?.penalty || 0.5); });
+                const grade = (Math.round(Math.max(1, Math.min(10, 10 - pen)) * 2) / 2).toFixed(1);
+                document.getElementById('gradeScore').innerHTML = `${grade} <span class="text-sm font-normal text-zinc-500">/ 10</span>`;
+
+                const digScore = Math.max(100, Math.round(1000 - pen * 45));
+                document.getElementById('tagScorePill').textContent = `DIG ${digScore}/1000`;
+
+                const tagEl = document.getElementById('gradeTag');
+                if (parseFloat(grade) >= 9.5) {
+                    tagEl.textContent = 'GEM MINT';
+                    tagEl.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+                } else if (parseFloat(grade) >= 8.0) {
+                    tagEl.textContent = 'NEAR MINT';
+                    tagEl.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 border border-amber-400/30';
+                } else {
+                    tagEl.textContent = 'PLAYED';
+                    tagEl.className = 'text-[11px] font-mono px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30';
+                }
+
+                if (state.markers.length === 0) {
+                    container.innerHTML = '<div class="rounded-lg border border-dashed border-zinc-800 p-3 text-center text-xs text-zinc-500">Aucun défaut noté. Clique sur la carte pour ajouter un repère.</div>';
+                    return;
+                }
+
+                container.innerHTML = '';
+                state.markers.forEach((m, idx) => {
+                    const info = DEFECT_INFO[m.type] || DEFECT_INFO.scratch;
+                    const div = document.createElement('div');
+                    div.className = 'rounded-lg bg-zinc-950/90 border border-zinc-800 p-2 flex items-center justify-between gap-2 text-xs';
+                    div.innerHTML = `
+                        <div class="truncate">
+                            <span class="font-mono font-bold mr-1" style="color:${info.color}">#${idx + 1}</span>
+                            <span class="font-medium text-zinc-200">${info.label}</span>
+                            <span class="text-[11px] font-mono text-zinc-500 ml-1">(${m.x}, ${m.y})</span>
+                        </div>
+                        <button type="button" data-del="${m.id}" class="text-[11px] font-mono text-zinc-400 hover:text-rose-300 px-1.5 py-0.5 rounded bg-zinc-900">×</button>
+                    `;
+                    div.querySelector('[data-del]').addEventListener('click', () => {
+                        state.markers = state.markers.filter((x) => x.id !== m.id);
+                        scheduleRenderCard(false);
+                        updateMarkers();
+                    });
+                    container.appendChild(div);
+                });
+            }
+
+            document.getElementById('btnClearMarkers').addEventListener('click', () => {
+                state.markers = [];
+                scheduleRenderCard(false);
+                updateMarkers();
+            });
+
+            document.getElementById('btnExportJson').addEventListener('click', () => {
+                const payload = {
+                    tool: 'PokeScan',
+                    mode: state.mode,
+                    optics: { gain: state.gain, radius: state.radius, threshold: state.threshold, gamma: state.gamma, angle: state.angle },
+                    markers: state.markers
+                };
+                const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'pokescan_defauts.json';
+                a.click();
+                URL.revokeObjectURL(url);
+                showStatus('Rapport JSON exporté.');
+            });
+
+            document.getElementById('btnAutoAi').addEventListener('click', () => {
+                if (!state.hasImage) return;
+                const w = rawCanvas.width;
+                const h = rawCanvas.height;
+                const src = rawCtx.getImageData(0, 0, w, h).data;
+                const totalPixels = w * h;
+
+                let sumLum = 0;
+                let sumLumSq = 0;
+                let highSatCount = 0;
+                let edgeEnergy = 0;
+                let highPassEnergy = 0;
+                let uvIrEnergy = 0;
+                const lumGrid = new Float32Array(totalPixels);
+
+                for (let i = 0; i < totalPixels; i++) {
+                    const idx = i * 4;
+                    const r = src[idx];
+                    const g = src[idx + 1];
+                    const b = src[idx + 2];
+                    const l = 0.299 * r + 0.587 * g + 0.114 * b;
+                    lumGrid[i] = l;
+                    sumLum += l;
+                    sumLumSq += l * l;
+
+                    const mx = Math.max(r, g, b);
+                    const mn = Math.min(r, g, b);
+                    const sat = mx === 0 ? 0 : (mx - mn) / mx;
+                    if (sat > 0.5) highSatCount++;
+
+                    uvIrEnergy += Math.abs((b + r * 0.5) - (g * 1.25));
+                }
+
+                for (let y = 1; y < h - 1; y += 2) {
+                    const row = y * w;
+                    for (let x = 1; x < w - 1; x += 2) {
+                        const i = row + x;
+                        const gx = Math.abs(lumGrid[i + 1] - lumGrid[i - 1]);
+                        const gy = Math.abs(lumGrid[i + w] - lumGrid[i - w]);
+                        const avg4 = 0.25 * (lumGrid[i - 1] + lumGrid[i + 1] + lumGrid[i - w] + lumGrid[i + w]);
+                        edgeEnergy += gx + gy;
+                        highPassEnergy += Math.abs(lumGrid[i] - avg4);
+                    }
+                }
+
+                const meanLum = sumLum / Math.max(1, totalPixels);
+                const stdLum = Math.sqrt(Math.max(0, (sumLumSq / Math.max(1, totalPixels)) - meanLum * meanLum));
+                const sampledCount = Math.max(1, Math.floor((h - 2) / 2) * Math.floor((w - 2) / 2));
+                const meanEdge = edgeEnergy / sampledCount;
+                const meanHp = highPassEnergy / sampledCount;
+                const satRatio = highSatCount / Math.max(1, totalPixels);
+                const meanUvIr = uvIrEnergy / Math.max(1, totalPixels);
+
+                // On conserve le filtre choisi par l'utilisateur et on calibre les paramètres optiques pour ce filtre précis
+                const activeFilter = state.mode;
+                const edgeScale = Math.min(1, meanEdge / 45);
+                const hpScale = Math.min(1, meanHp / 22);
+                const lowContrastScale = Math.max(0, Math.min(1, 1 - stdLum / 85));
+
+                switch (activeFilter) {
+                    case 'highpass':
+                    case 'gabor':
+                    case 'tophat_blackhat':
+                        state.gain = Math.round(58 + hpScale * 34);
+                        state.radius = meanHp > 10 ? 4 : 6;
+                        state.threshold = Math.round(42 - hpScale * 22);
+                        state.angle = meanEdge > 22 ? 20 : 45;
+                        break;
+
+                    case 'raking':
+                        state.gain = Math.round(62 + edgeScale * 30);
+                        state.radius = 5;
+                        state.threshold = Math.round(38 - edgeScale * 16);
+                        state.angle = meanLum < 100 ? 15 : 30;
+                        break;
+
+                    case 'clahe_variance':
+                    case 'lab_l':
+                        state.gain = Math.round(55 + lowContrastScale * 35);
+                        state.radius = Math.round(6 + lowContrastScale * 6);
+                        state.threshold = Math.round(28 + (1 - lowContrastScale) * 20);
+                        state.angle = 35;
+                        break;
+
+                    case 'hsv_s':
+                    case 'uv_ir_diff':
+                        state.gain = Math.round(55 + Math.min(1, (satRatio + meanUvIr / 90)) * 38);
+                        state.radius = 7;
+                        state.threshold = Math.round(30 + (1 - satRatio) * 18);
+                        state.angle = 30;
+                        break;
+
+                    case 'curvature':
+                        state.gain = Math.round(60 + hpScale * 32);
+                        state.radius = 4;
+                        state.threshold = Math.round(35 - hpScale * 15);
+                        state.angle = 25;
+                        break;
+
+                    case 'normal_map':
+                    case 'albedo':
+                    default:
+                        state.gain = Math.round(52 + edgeScale * 28);
+                        state.radius = 6;
+                        state.threshold = Math.round(35 - edgeScale * 12);
+                        state.angle = 30;
+                        break;
+                }
+
+                state.gamma = meanLum < 105 ? 126 : (meanLum > 185 ? 95 : 112);
+                state.autoDark = meanLum < 135;
+                document.getElementById('optAutoDark').checked = state.autoDark;
+
+                syncSliders();
+                scheduleRenderCard(true);
+                showStatus(
+                    `Auto IA (${activeFilter}) : Gain ${state.gain}%, Rayon ${state.radius}px, Seuil ${state.threshold}%, Gamma ${(state.gamma / 100).toFixed(2)}, Angle ${state.angle}°. Analyse : contraste ${stdLum.toFixed(0)}, contours ${meanEdge.toFixed(1)}.`
+                );
+            });
+
+            document.getElementById('btnDetailZone').addEventListener('click', () => {
+                state.zoom = state.zoom > 1 ? 1 : 2;
+                if (state.zoom === 1) { state.panX = 0; state.panY = 0; }
+                applyTransform();
+            });
+
+            // Modales Aide & Smartphone
+            const helpModal = document.getElementById('helpModal');
+            const tutorialSteps = [
+                {
+                    title: '1. Importer une carte sans perte de qualité (ou lancer la carte Test)',
+                    desc: 'Clique sur Importer en haut pour charger ta photo à sa résolution native, ou sur Test pour afficher une carte d’exemple avec une rayure et une trace grasse.',
+                    caption: 'Bouton Importer (résolution d’origine conservée) → Carte affichée sur la table d’inspection',
+                    bullets: [
+                        'Aucun recadrage forcé : la résolution d’origine s’affiche en haut de la carte.',
+                        'Le bouton Test charge immédiatement une carte d’entraînement.',
+                        'Le bouton Smartphone génère un QR code pour ouvrir la session sur mobile.'
+                    ],
+                    svg: `
+                        <rect x="20" y="20" width="150" height="145" rx="12" fill="#18181b" stroke="#3f3f46" stroke-width="2"/>
+                        <rect x="34" y="34" width="122" height="92" rx="8" fill="#090b0f" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5 4"/>
+                        <path d="M95 96V58M95 58L79 74M95 58L111 74" stroke="#fbbf24" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                        <text x="95" y="146" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="bold" font-family="monospace">IMPORTER PHOTO</text>
+
+                        <path d="M188 92H246M246 92L232 78M246 92L232 106" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+                        <rect x="266" y="16" width="112" height="154" rx="12" fill="#1e293b" stroke="#fbbf24" stroke-width="2.5"/>
+                        <rect x="280" y="30" width="84" height="62" rx="6" fill="#312e81"/>
+                        <circle cx="322" cy="61" r="18" fill="#facc15" fill-opacity="0.32"/>
+                        <rect x="280" y="102" width="84" height="52" rx="6" fill="#090b0f"/>
+                        <text x="322" y="132" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">CARTE 1:1</text>
+
+                        <rect x="396" y="42" width="104" height="44" rx="8" fill="#18181b" stroke="#27272a"/>
+                        <text x="448" y="61" text-anchor="middle" fill="#e4e4e7" font-size="10" font-weight="bold" font-family="monospace">Bouton Test</text>
+                        <text x="448" y="75" text-anchor="middle" fill="#a1a1aa" font-size="9" font-family="sans-serif">Démo défauts</text>
+
+                        <rect x="396" y="98" width="104" height="44" rx="8" fill="#18181b" stroke="#27272a"/>
+                        <text x="448" y="117" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="bold" font-family="monospace">Smartphone</text>
+                        <text x="448" y="131" text-anchor="middle" fill="#a1a1aa" font-size="9" font-family="sans-serif">Lien &amp; QR code</text>
+                    `
+                },
+                {
+                    title: '2. Choisir un filtre TAG / Spectre & calibrer avec Auto IA',
+                    desc: 'Dans la colonne de gauche, sélectionne le filtre adapté au défaut recherché (Stéréo Normal 3D, Rasante, Passe-Haut, Gabor, Top/Black-Hat, CLAHE+Variance, UV/IR), puis clique sur Auto IA pour régler automatiquement les curseurs.',
+                    caption: 'Filtre actif + Auto IA → Ajustement Gain, Rayon, Seuil, Gamma et Angle de lumière',
+                    bullets: [
+                        'Gabor & Top/Black-Hat : idéal pour rayures fines, print lines et poussières/creux.',
+                        'CLAHE + Variance & HSV Saturation : révèle les zones lissées par le gras ou l’humidité.',
+                        'Auto IA calibre les curseurs selon l’image et le filtre que tu as choisi.'
+                    ],
+                    svg: `
+                        <rect x="18" y="18" width="190" height="154" rx="12" fill="#18181b" stroke="#3f3f46" stroke-width="2"/>
+                        <rect x="30" y="30" width="80" height="24" rx="6" fill="#fbbf24" fill-opacity="0.2" stroke="#fbbf24"/>
+                        <text x="70" y="46" text-anchor="middle" fill="#fde68a" font-size="10" font-family="monospace">Normal 3D</text>
+                        <rect x="116" y="30" width="80" height="24" rx="6" fill="#090b0f" stroke="#3f3f46"/>
+                        <text x="156" y="46" text-anchor="middle" fill="#d4d4d8" font-size="10" font-family="monospace">Gabor 0-135°</text>
+                        <rect x="30" y="60" width="80" height="24" rx="6" fill="#090b0f" stroke="#3f3f46"/>
+                        <text x="70" y="76" text-anchor="middle" fill="#d4d4d8" font-size="10" font-family="monospace">Top/Black-Hat</text>
+                        <rect x="116" y="60" width="80" height="24" rx="6" fill="#090b0f" stroke="#3f3f46"/>
+                        <text x="156" y="76" text-anchor="middle" fill="#d4d4d8" font-size="10" font-family="monospace">CLAHE+Var</text>
+
+                        <line x1="30" y1="104" x2="196" y2="104" stroke="#3f3f46" stroke-width="4" stroke-linecap="round"/>
+                        <line x1="30" y1="104" x2="148" y2="104" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>
+                        <circle cx="148" cy="104" r="6" fill="#fde047"/>
+
+                        <rect x="30" y="124" width="166" height="32" rx="8" fill="#fbbf24"/>
+                        <text x="113" y="144" text-anchor="middle" fill="#090b0f" font-weight="bold" font-size="12" font-family="sans-serif">Auto IA (Calibration)</text>
+
+                        <rect x="228" y="18" width="274" height="154" rx="12" fill="#0f172a" stroke="#6366f1" stroke-width="2"/>
+                        <rect x="242" y="32" width="246" height="126" rx="8" fill="#1e1b4b"/>
+                        <line x1="268" y1="58" x2="442" y2="128" stroke="#fb7185" stroke-width="3"/>
+                        <circle cx="406" cy="96" r="26" fill="#c084fc" fill-opacity="0.25" stroke="#c084fc" stroke-dasharray="4 3"/>
+                        <text x="406" y="100" text-anchor="middle" fill="#f3e8ff" font-size="10" font-family="monospace">GRAS</text>
+                        <text x="315" y="146" fill="#fda4af" font-size="10" font-family="monospace">Rayure mise en relief</text>
+                    `
+                },
+                {
+                    title: '3. Maîtriser la souris & la molette (Zoom, Déplacement, Brut)',
+                    desc: 'Utilise la molette (ou + / - / Reset) pour zoomer jusqu’à 400%. Une fois zoomé, glisse avec le clic gauche pour te déplacer ; maintiens le clic gauche sans bouger pour revoir la photo brute.',
+                    caption: 'Molette = Zoom • Clic gauche + glisser = Déplacer • Clic gauche maintenu = Photo brute',
+                    bullets: [
+                        'Molette vers le haut / bas : zoom avant ou arrière fluide.',
+                        'Clic gauche maintenu (~0,2 s) : bascule temporairement vers l’image brute (si l’option est cochée).',
+                        'Bouton Zone détaillée : bascule rapide entre 100% et 200%.'
+                    ],
+                    svg: `
+                        <rect x="20" y="20" width="215" height="150" rx="12" fill="#18181b" stroke="#3f3f46" stroke-width="2"/>
+                        <rect x="34" y="34" width="187" height="122" rx="8" fill="#090b0f"/>
+                        <rect x="116" y="54" width="92" height="82" rx="8" fill="none" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 3"/>
+                        <path d="M142 95H182M162 75V115" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/>
+                        <text x="74" y="60" text-anchor="middle" fill="#a1a1aa" font-size="10" font-family="monospace">ZOOM 200%</text>
+
+                        <rect x="258" y="24" width="64" height="142" rx="32" fill="#18181b" stroke="#71717a" stroke-width="2.2"/>
+                        <line x1="290" y1="24" x2="290" y2="90" stroke="#3f3f46" stroke-width="1.5"/>
+                        <line x1="258" y1="90" x2="322" y2="90" stroke="#3f3f46" stroke-width="1.5"/>
+                        <rect x="283" y="48" width="14" height="32" rx="7" fill="#fbbf24" stroke="#fef08a" stroke-width="1.5"/>
+                        <path d="M290 32V42M290 84V94" stroke="#fde047" stroke-width="2" stroke-linecap="round"/>
+                        <text x="290" y="132" text-anchor="middle" fill="#e4e4e7" font-size="9" font-weight="bold" font-family="monospace">SOURIS</text>
+
+                        <rect x="342" y="28" width="158" height="40" rx="8" fill="#18181b" stroke="#27272a"/>
+                        <text x="421" y="46" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="bold" font-family="monospace">Molette : Zoom</text>
+                        <text x="421" y="60" text-anchor="middle" fill="#a1a1aa" font-size="9" font-family="sans-serif">50% à 400% + Reset</text>
+
+                        <rect x="342" y="76" width="158" height="40" rx="8" fill="#18181b" stroke="#27272a"/>
+                        <text x="421" y="94" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="bold" font-family="monospace">Glisser : Panoramique</text>
+                        <text x="421" y="108" text-anchor="middle" fill="#a1a1aa" font-size="9" font-family="sans-serif">Déplace la carte zoomée</text>
+
+                        <rect x="342" y="124" width="158" height="40" rx="8" fill="#18181b" stroke="#27272a"/>
+                        <text x="421" y="142" text-anchor="middle" fill="#34d399" font-size="10" font-weight="bold" font-family="monospace">Maintenir clic : Brut</text>
+                        <text x="421" y="156" text-anchor="middle" fill="#a1a1aa" font-size="9" font-family="sans-serif">Compare avec l’original</text>
+                    `
+                },
+                {
+                    title: '4. Poser des repères au CLIC DROIT sur la carte',
+                    desc: 'Lorsque tu repères un défaut sur la carte, fais un CLIC DROIT directement dessus pour poser un repère numéroté (#1, #2, #3...). Chaque repère est enregistré avec ses coordonnées (X, Y).',
+                    caption: 'Clic droit sur la zone suspecte → Repère numéroté ajouté sur la carte et dans la liste',
+                    bullets: [
+                        'Le clic droit ouvre le menu natif bloqué au profit de la pose du repère.',
+                        'Clique sur le bouton × d’un repère dans la liste de droite pour le supprimer.',
+                        'Utilise Effacer pour vider tous les repères en un clic.'
+                    ],
+                    svg: `
+                        <rect x="20" y="18" width="235" height="154" rx="12" fill="#1e293b" stroke="#3f3f46" stroke-width="2"/>
+                        <line x1="58" y1="54" x2="178" y2="116" stroke="#fb7185" stroke-width="2.5"/>
+                        <circle cx="152" cy="102" r="15" fill="#090b0f" fill-opacity="0.88" stroke="#fb7185" stroke-width="2.5"/>
+                        <text x="152" y="106" text-anchor="middle" fill="#fb7185" font-size="12" font-weight="bold" font-family="monospace">1</text>
+
+                        <circle cx="96" cy="134" r="13" fill="#090b0f" fill-opacity="0.88" stroke="#c084fc" stroke-width="2.2"/>
+                        <text x="96" y="138" text-anchor="middle" fill="#c084fc" font-size="11" font-weight="bold" font-family="monospace">2</text>
+
+                        <path d="M162 110L192 142" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round"/>
+                        <circle cx="162" cy="110" r="5" fill="#fbbf24"/>
+                        <rect x="174" y="132" width="70" height="24" rx="6" fill="#090b0f" stroke="#fbbf24"/>
+                        <text x="209" y="148" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="bold" font-family="monospace">CLIC DROIT</text>
+
+                        <rect x="276" y="22" width="224" height="146" rx="12" fill="#18181b" stroke="#27272a" stroke-width="2"/>
+                        <text x="292" y="44" fill="#a1a1aa" font-size="10" font-weight="bold" font-family="monospace">DÉFAUTS NOTÉS</text>
+                        <rect x="292" y="56" width="192" height="32" rx="7" fill="#090b0f" stroke="#27272a"/>
+                        <text x="304" y="76" fill="#fb7185" font-size="11" font-weight="bold" font-family="monospace">#1</text>
+                        <text x="326" y="76" fill="#e4e4e7" font-size="11" font-family="sans-serif">Rayure (340, 285)</text>
+                        <text x="466" y="76" fill="#a1a1aa" font-size="12" font-family="monospace">×</text>
+
+                        <rect x="292" y="96" width="192" height="32" rx="7" fill="#090b0f" stroke="#27272a"/>
+                        <text x="304" y="116" fill="#c084fc" font-size="11" font-weight="bold" font-family="monospace">#2</text>
+                        <text x="326" y="116" fill="#e4e4e7" font-size="11" font-family="sans-serif">Gras (435, 625)</text>
+                        <text x="466" y="116" fill="#a1a1aa" font-size="12" font-family="monospace">×</text>
+                    `
+                },
+                {
+                    title: '5. Lire l’estimation de pré-grading & exporter en JSON',
+                    desc: 'La colonne de droite calcule en direct une estimation de note sur 10 et un score DIG /1000 selon les repères posés. Clique sur JSON pour exporter ton rapport complet.',
+                    caption: 'Repères posés → Note estimée /10 & score DIG → Export JSON',
+                    bullets: [
+                        'L’estimation est un repère visuel d’inspection avant grading.',
+                        'Le fichier JSON contient le filtre actif, les réglages optiques et la liste des repères.',
+                        'Tu peux rouvrir ce guide à tout moment via le bouton Aide en haut.'
+                    ],
+                    svg: `
+                        <rect x="24" y="22" width="220" height="146" rx="12" fill="#18181b" stroke="#3f3f46" stroke-width="2"/>
+                        <text x="42" y="46" fill="#a1a1aa" font-size="10" font-weight="bold" font-family="monospace">PRÉ-GRADING ESTIMÉ</text>
+                        <rect x="172" y="32" width="56" height="20" rx="5" fill="#fbbf24" fill-opacity="0.15" stroke="#fbbf24" stroke-opacity="0.4"/>
+                        <text x="200" y="45" text-anchor="middle" fill="#fde68a" font-size="9" font-weight="bold" font-family="monospace">MINT</text>
+
+                        <text x="42" y="88" fill="#ffffff" font-size="28" font-weight="bold" font-family="monospace">9.0 <tspan font-size="13" fill="#71717a">/ 10</tspan></text>
+                        <text x="42" y="114" fill="#fbbf24" font-size="11" font-family="monospace">DIG 910/1000 • 2 repères</text>
+
+                        <rect x="42" y="128" width="186" height="24" rx="6" fill="#27272a"/>
+                        <text x="135" y="144" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="bold" font-family="monospace">Exporter rapport JSON</text>
+
+                        <path d="M262 95H304M304 95L290 81M304 95L290 109" stroke="#fbbf24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+                        <rect x="322" y="22" width="176" height="146" rx="12" fill="#090b0f" stroke="#27272a" stroke-width="2"/>
+                        <text x="338" y="46" fill="#34d399" font-size="10" font-weight="bold" font-family="monospace">pokescan_defauts.json</text>
+                        <text x="338" y="68" fill="#a1a1aa" font-size="10" font-family="monospace">{</text>
+                        <text x="350" y="86" fill="#fde68a" font-size="10" font-family="monospace">"mode": "normal_map",</text>
+                        <text x="350" y="104" fill="#38bdf8" font-size="10" font-family="monospace">"optics": { ... },</text>
+                        <text x="350" y="122" fill="#fb7185" font-size="10" font-family="monospace">"markers": [ #1, #2 ]</text>
+                        <text x="338" y="140" fill="#a1a1aa" font-size="10" font-family="monospace">}</text>
+                    `
+                }
+            ];
+
+            let tutorialStepIndex = 0;
+
+            function renderTutorialStep(index) {
+                tutorialStepIndex = Math.max(0, Math.min(tutorialSteps.length - 1, index));
+                const step = tutorialSteps[tutorialStepIndex];
+
+                document.getElementById('tutorialStepCounter').textContent = `Étape ${tutorialStepIndex + 1} / ${tutorialSteps.length}`;
+                document.getElementById('tutorialIllustration').innerHTML = step.svg;
+                document.getElementById('tutorialCaption').textContent = step.caption;
+                document.getElementById('tutorialStepTitle').textContent = step.title;
+                document.getElementById('tutorialStepDesc').textContent = step.desc;
+
+                const bulletsEl = document.getElementById('tutorialStepBullets');
+                bulletsEl.innerHTML = '';
+                (step.bullets || []).forEach((b) => {
+                    const li = document.createElement('li');
+                    li.textContent = b;
+                    bulletsEl.appendChild(li);
+                });
+
+                const dots = document.querySelectorAll('#tutorialDots > span');
+                dots.forEach((dot, idx) => {
+                    dot.className = idx <= tutorialStepIndex
+                        ? 'h-1.5 rounded-full bg-amber-400 transition-colors'
+                        : 'h-1.5 rounded-full bg-zinc-800 transition-colors';
+                });
+
+                const prevBtn = document.getElementById('btnPrevTutorialStep');
+                const nextBtn = document.getElementById('btnNextTutorialStep');
+                prevBtn.disabled = tutorialStepIndex === 0;
+                nextBtn.textContent = tutorialStepIndex === tutorialSteps.length - 1 ? 'Terminer' : 'Suivant';
+            }
+
+            function openHelpModal(startStep = 0) {
+                renderTutorialStep(startStep);
+                helpModal.classList.remove('hidden');
+            }
+
+            document.getElementById('btnOpenHelpModal').addEventListener('click', () => openHelpModal(0));
+            document.getElementById('btnCloseHelpModal').addEventListener('click', () => helpModal.classList.add('hidden'));
+            document.getElementById('btnPrevTutorialStep').addEventListener('click', () => {
+                renderTutorialStep(tutorialStepIndex - 1);
+            });
+            document.getElementById('btnNextTutorialStep').addEventListener('click', () => {
+                if (tutorialStepIndex < tutorialSteps.length - 1) {
+                    renderTutorialStep(tutorialStepIndex + 1);
+                } else {
+                    helpModal.classList.add('hidden');
+                }
+            });
+
+            const phoneModal = document.getElementById('phoneModal');
+            function refreshSession() {
+                state.sessionId = `PS-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+                const link = `${window.location.href.split('#')[0]}?session=${state.sessionId}`;
+                document.getElementById('sessionCodeText').textContent = state.sessionId;
+                document.getElementById('sessionLinkInput').value = link;
+
+                const qrBox = document.getElementById('qrCodeBox');
+                qrBox.innerHTML = '';
+                if (typeof qrcode === 'function') {
+                    const qr = qrcode(0, 'M');
+                    qr.addData(link);
+                    qr.make();
+                    qrBox.innerHTML = qr.createSvgTag(4, 0);
+                }
+            }
+
+            document.getElementById('btnOpenPhoneModal').addEventListener('click', () => {
+                refreshSession();
+                phoneModal.classList.remove('hidden');
+            });
+            document.getElementById('btnClosePhoneModal').addEventListener('click', () => phoneModal.classList.add('hidden'));
+            document.getElementById('btnNewSession').addEventListener('click', refreshSession);
+            document.getElementById('btnCopySessionLink').addEventListener('click', () => {
+                const inp = document.getElementById('sessionLinkInput');
+                inp.select();
+                document.execCommand('copy');
+                showStatus('Lien de session copié.');
+            });
+
+            window.addEventListener('DOMContentLoaded', () => {
+                syncSliders();
+                loadDemoCard();
+                openHelpModal(0);
+            });
+        })();
+    </script>
+</body>
+</html>
